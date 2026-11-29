@@ -44,8 +44,8 @@ I find space very fascinating, and I want to explore how computer science inters
 ## Setup
 
 #### What is needed
-- JDK 25 or newer.
-- Maven 3.6.3
+- JDK 25 or newer. [Java](https://www.oracle.com/java/technologies/downloads/)
+- Maven 3.6.3 [Maven](https://maven.apache.org/download.cgi)
 
 #### Check installs
 - `java -version`
