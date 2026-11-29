@@ -73,7 +73,7 @@ I find space very fascinating, and I want to explore how computer science inters
 
 ## Demo
 
-todo
+[Video Walkthrough](https://youtu.be/_uXKvNCvImw)
 
 ## Roadmap
 
