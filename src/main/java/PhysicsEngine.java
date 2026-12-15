@@ -1,3 +1,6 @@
+import java.util.List;
+import java.util.Map;
+
 /**
  * PhysicsEngine class
  * Manages the physics simulation for bodies.
@@ -19,5 +22,9 @@ public class PhysicsEngine {
 
     public void update(Body body, Body ship, Vector2D thrust, double dt) {
         this.integrator.step(body, ship, thrust, dt);
+    }
+
+    public void updateAll(List<? extends Body> bodies, Map<? extends Body, Vector2D> thrusts, double dt) {
+        this.integrator.stepAll(bodies, thrusts, dt);
     }
 }

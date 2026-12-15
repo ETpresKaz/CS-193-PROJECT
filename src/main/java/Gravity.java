@@ -1,3 +1,5 @@
+import java.util.List;
+
 /**
  * Gravity class
  * Calculates the gravitational acceleration between two bodies in a 2D space.
@@ -35,5 +37,28 @@ public class Gravity {
         double ay = scale * dy;
 
         return new Vector2D(ax, ay);
+    }
+
+    /**
+     * Sums the gravitational pull on target from every other body in the list.
+     * The target itself is skipped if it appears in the list.
+     */
+    public static Vector2D totalAcceleration(Body target, List<? extends Body> bodies) {
+        if (target == null) {
+            throw new IllegalArgumentException("Target body cannot be null");
+        }
+        if (bodies == null) {
+            throw new IllegalArgumentException("Body list cannot be null");
+        }
+        Vector2D total = new Vector2D(0, 0);
+        for (Body source : bodies) {
+            if (source == null) {
+                throw new IllegalArgumentException("Body list cannot contain null");
+            }
+            if (source != target) {
+                total = total.add(calculateAcceleration(source, target));
+            }
+        }
+        return total;
     }
 }

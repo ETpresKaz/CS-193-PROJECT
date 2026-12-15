@@ -150,6 +150,78 @@ public class IntegratorTest {
         assertThrows(IllegalArgumentException.class, () -> integrator.step(earth, ship, null, 1.0));
     }
 
+// N-body step
+
+    @Test
+    public void nBodyNullListTest() {
+        assertThrows(IllegalArgumentException.class, () -> integrator.stepAll(null, null, 1.0));
+    }
+
+    @Test
+    public void nBodyBadTimeStepTest() {
+        java.util.List<Body> bodies = java.util.List.of(createEarth(), createShip());
+        assertThrows(IllegalArgumentException.class, () -> integrator.stepAll(bodies, null, 0.0));
+    }
+
+    @Test
+    public void nBodyBothBodiesMoveTest() {
+        // two equal masses at rest fall toward each other symmetrically
+        Body a = new Body("A", 1e24, new Vector2D(-1e7, 0), new Vector2D(0, 0));
+        Body b = new Body("B", 1e24, new Vector2D(1e7, 0), new Vector2D(0, 0));
+        integrator.stepAll(java.util.List.of(a, b), null, 10.0);
+        assertTrue(a.getPosition().getX() > -1e7);
+        assertTrue(b.getPosition().getX() < 1e7);
+        assertEquals(-a.getPosition().getX(), b.getPosition().getX(), 1e-6);
+        assertEquals(-a.getVelocity().getX(), b.getVelocity().getX(), 1e-12);
+    }
+
+    @Test
+    public void nBodyConservesMomentumTest() {
+        Body a = new Body("A", 5e24, new Vector2D(0, 0), new Vector2D(0, -10));
+        Body b = new Body("B", 1e23, new Vector2D(3e8, 0), new Vector2D(0, 1000));
+        Body c = new Body("C", 1000, new Vector2D(7e6, 0), new Vector2D(0, 7500));
+        java.util.List<Body> bodies = java.util.List.of(a, b, c);
+        Vector2D before = momentum(bodies);
+        for (int i = 0; i < 1000; i++) {
+            integrator.stepAll(bodies, null, 10.0);
+        }
+        Vector2D after = momentum(bodies);
+        assertEquals(before.getX(), after.getX(), 1e14);
+        assertEquals(before.getY(), after.getY(), 1e14);
+    }
+
+    @Test
+    public void nBodyMatchesTwoBodyForHeavyPlanetTest() {
+        // with a 1000 kg ship, Earth barely moves, so N-body matches the fixed-Earth step
+        Body earth = createEarth();
+        Body ship = createShip();
+        Body fixedEarth = createEarth();
+        Body reference = createShip();
+        for (int i = 0; i < 100; i++) {
+            integrator.stepAll(java.util.List.of(earth, ship), null, 1.0);
+            integrator.step(fixedEarth, reference, 1.0);
+        }
+        assertEquals(reference.getPosition().getX(), ship.getPosition().getX(), 1e-6);
+        assertEquals(reference.getPosition().getY(), ship.getPosition().getY(), 1e-6);
+    }
+
+    @Test
+    public void nBodyThrustOnlyAppliesToItsBodyTest() {
+        Body a = new Body("A", 1000, new Vector2D(0, 0), new Vector2D(0, 0));
+        Body b = new Body("B", 1000, new Vector2D(1e9, 0), new Vector2D(0, 0));
+        integrator.stepAll(java.util.List.of(a, b), java.util.Map.of(a, new Vector2D(1, 0)), 1.0);
+        assertEquals(0.5, a.getPosition().getX(), 1e-9);
+        assertEquals(1e9, b.getPosition().getX(), 1e-9);
+    }
+
+    private Vector2D momentum(java.util.List<Body> bodies) {
+        Vector2D total = new Vector2D(0, 0);
+        for (Body body : bodies) {
+            total = total.add(body.getVelocity().scale(body.getMass()));
+        }
+        return total;
+    }
+
     private Body createEarth() {
         return new Body("Earth", EARTH_MASS, new Vector2D(0, 0), new Vector2D(0, 0));
     }
