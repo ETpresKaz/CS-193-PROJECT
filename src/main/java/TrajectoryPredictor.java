@@ -105,6 +105,9 @@ public final class TrajectoryPredictor {
         }
     }
 
+    /**
+     * Predicts the first ship's path.
+     */
     public static Prediction predict(Simulation simulation, double duration) {
         return predict(simulation, duration, DEFAULT_MAX_STEPS);
     }
@@ -113,13 +116,54 @@ public final class TrajectoryPredictor {
         return predict(simulation, duration, maxSteps, 0.0);
     }
 
-    /**
-     * Predicts the path as if the ship first made an instant burn of progradeDeltaV
-     * (negative = retrograde), measured against the current reference body.
-     */
     public static Prediction predict(Simulation simulation, double duration, int maxSteps, double progradeDeltaV) {
         if (simulation == null) {
             throw new IllegalArgumentException("Simulation cannot be null");
+        }
+        return predict(simulation, simulation.getShip(), duration, maxSteps, progradeDeltaV);
+    }
+
+    public static Prediction predict(Simulation simulation, Spacecraft ship, double duration) {
+        return predict(simulation, ship, duration, DEFAULT_MAX_STEPS, 0.0);
+    }
+
+    /**
+     * Predicts one ship's path as if it first made an instant burn of progradeDeltaV
+     * (negative = retrograde), measured against its current reference body. The
+     * other ships are left out: their gravity on this one is negligible.
+     */
+    public static Prediction predict(Simulation simulation, Spacecraft realShip, double duration, int maxSteps,
+            double progradeDeltaV) {
+        if (simulation == null) {
+            throw new IllegalArgumentException("Simulation cannot be null");
+        }
+        if (realShip == null || !simulation.getShips().contains(realShip)) {
+            throw new IllegalArgumentException("Ship is not part of this simulation");
+        }
+        Vector2D deltaV = new Vector2D(0, 0);
+        if (progradeDeltaV != 0) {
+            Vector2D relative = realShip.getVelocity().subtract(simulation.getReferenceBody(realShip).getVelocity());
+            if (relative.magnitudeSquared() > 0) {
+                deltaV = relative.normalize().scale(progradeDeltaV);
+            }
+        }
+        return predict(simulation, realShip, duration, maxSteps, deltaV);
+    }
+
+    /**
+     * Predicts one ship's path as if it first made an instant burn (a change of
+     * velocity in any direction).
+     */
+    public static Prediction predict(Simulation simulation, Spacecraft realShip, double duration, int maxSteps,
+            Vector2D deltaV) {
+        if (deltaV == null) {
+            throw new IllegalArgumentException("Delta-v cannot be null");
+        }
+        if (simulation == null) {
+            throw new IllegalArgumentException("Simulation cannot be null");
+        }
+        if (realShip == null || !simulation.getShips().contains(realShip)) {
+            throw new IllegalArgumentException("Ship is not part of this simulation");
         }
         if (duration <= 0 || Double.isNaN(duration)) {
             throw new IllegalArgumentException("Duration must be positive");
@@ -128,21 +172,15 @@ public final class TrajectoryPredictor {
             throw new IllegalArgumentException("Max steps must be positive");
         }
         List<CelestialBody> originals = simulation.getCelestialBodies();
-        int referenceIndex = originals.indexOf(simulation.getReferenceBody());
+        CelestialBody realReference = simulation.getReferenceBody(realShip);
+        int referenceIndex = originals.indexOf(realReference);
 
         // copies, so the real bodies don't move
         List<CelestialBody> copies = new ArrayList<>();
         for (CelestialBody body : originals) {
             copies.add(new CelestialBody(body.getName(), body.getMass(), body.getPosition(), body.getVelocity(), body.getRadius()));
         }
-        Spacecraft realShip = simulation.getShip();
-        Vector2D velocity = realShip.getVelocity();
-        if (progradeDeltaV != 0) {
-            Vector2D relative = velocity.subtract(simulation.getReferenceBody().getVelocity());
-            if (relative.magnitudeSquared() > 0) {
-                velocity = velocity.add(relative.normalize().scale(progradeDeltaV));
-            }
-        }
+        Vector2D velocity = realShip.getVelocity().add(deltaV);
         Body ship = new Body(realShip.getName(), realShip.getMass(), realShip.getPosition(), velocity);
         List<Body> all = new ArrayList<>(copies);
         all.add(ship);

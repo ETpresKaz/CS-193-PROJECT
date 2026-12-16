@@ -14,41 +14,41 @@ public class TrajectoryPredictorTest {
     public void doesNotChangeRealSimulationTest() {
         Simulation simulation = Scenarios.earthMoon(1.0);
         Vector2D shipPosition = simulation.getShip().getPosition();
-        Vector2D moonPosition = simulation.getCelestialBodies().get(1).getPosition();
+        Vector2D moonPosition = simulation.getBody("Moon").getPosition();
         TrajectoryPredictor.predict(simulation, 86400);
         assertSame(shipPosition, simulation.getShip().getPosition());
-        assertSame(moonPosition, simulation.getCelestialBodies().get(1).getPosition());
+        assertSame(moonPosition, simulation.getBody("Moon").getPosition());
         assertEquals(0.0, simulation.getSimulationTime());
     }
 
     @Test
     public void circularOrbitPathStaysRoundTest() {
         Simulation simulation = Scenarios.lowOrbit(0.1);
-        double r = simulation.getShip().getPosition().magnitude();
-        double period = OrbitalElements.of(simulation.getShip(), simulation.getEarth()).getPeriod();
+        double r = simulation.getShip().getPosition().distanceTo(simulation.getBody("Earth").getPosition());
+        double period = OrbitalElements.of(simulation.getShip(), simulation.getBody("Earth")).getPeriod();
         TrajectoryPredictor.Prediction prediction = TrajectoryPredictor.predict(simulation, period);
-        assertSame(simulation.getEarth(), prediction.getReferenceBody());
+        assertSame(simulation.getBody("Earth"), prediction.getReferenceBody());
         assertTrue(prediction.getPath().size() > 100);
         for (Vector2D point : prediction.getPath()) {
             assertEquals(r, point.magnitude(), 0.001 * r);
         }
         assertNull(prediction.getCrashBody());
-        assertEquals(400_000, prediction.getClosestApproach(simulation.getEarth()), 1_000);
+        assertEquals(400_000, prediction.getClosestApproach(simulation.getBody("Earth")), 1_000);
     }
 
     @Test
     public void predictsPeriapsisOfEllipseTest() {
         // start the elliptical orbit a quarter of the way round, so periapsis is still ahead
         Simulation simulation = Scenarios.ellipticalOrbit(1.0);
-        OrbitalElements orbit = OrbitalElements.of(simulation.getShip(), simulation.getEarth());
+        OrbitalElements orbit = OrbitalElements.of(simulation.getShip(), simulation.getBody("Earth"));
         simulation.start();
         for (int i = 0; i < (int) (orbit.getPeriod() / 4); i++) {
             simulation.update();
         }
         TrajectoryPredictor.Prediction prediction = TrajectoryPredictor.predict(simulation, orbit.getPeriod());
         double periapsisAltitude = orbit.getPeriapsis() - Constants.EARTH_RADIUS;
-        assertEquals(periapsisAltitude, prediction.getClosestApproach(simulation.getEarth()), 5_000);
-        double timeToPeriapsis = prediction.getClosestApproachTime(simulation.getEarth());
+        assertEquals(periapsisAltitude, prediction.getClosestApproach(simulation.getBody("Earth")), 5_000);
+        double timeToPeriapsis = prediction.getClosestApproachTime(simulation.getBody("Earth"));
         assertTrue(timeToPeriapsis > orbit.getPeriod() / 2, "periapsis is more than half an orbit away");
     }
 
@@ -62,7 +62,7 @@ public class TrajectoryPredictorTest {
         double bestMatch = Double.POSITIVE_INFINITY;
         for (int i = 0; i < 3600; i++) {
             simulation.update();
-            Vector2D actual = simulation.getShip().getPosition().subtract(simulation.getEarth().getPosition());
+            Vector2D actual = simulation.getShip().getPosition().subtract(simulation.getBody("Earth").getPosition());
             bestMatch = Math.min(bestMatch, actual.distanceTo(predictedEnd));
         }
         // the predicted path's last point lies on the real path (within 1 km)
@@ -99,11 +99,12 @@ public class TrajectoryPredictorTest {
         Simulation ccw = Scenarios.lowOrbit(0.1);
         TrajectoryPredictor.Prediction a = TrajectoryPredictor.predict(ccw, 600);
         double r = Constants.EARTH_RADIUS + 400_000;
-        assertEquals(r, a.getSignedClosestDistance(ccw.getEarth()), 1_000);
+        assertEquals(r, a.getSignedClosestDistance(ccw.getBody("Earth")), 1_000);
         Simulation cw = Scenarios.lowOrbit(0.1);
-        cw.getShip().setVelocity(cw.getShip().getVelocity().negate());
+        Vector2D earthVelocity = cw.getBody("Earth").getVelocity();
+        cw.getShip().setVelocity(earthVelocity.subtract(cw.getShip().getVelocity().subtract(earthVelocity)));
         TrajectoryPredictor.Prediction b = TrajectoryPredictor.predict(cw, 600);
-        assertEquals(-r, b.getSignedClosestDistance(cw.getEarth()), 1_000);
+        assertEquals(-r, b.getSignedClosestDistance(cw.getBody("Earth")), 1_000);
     }
 
     @Test
@@ -111,7 +112,7 @@ public class TrajectoryPredictorTest {
         // a prograde burn raises the far side of the orbit, the real ship is untouched
         Simulation simulation = Scenarios.lowOrbit(1.0);
         Vector2D velocity = simulation.getShip().getVelocity();
-        double period = OrbitalElements.of(simulation.getShip(), simulation.getEarth()).getPeriod();
+        double period = OrbitalElements.of(simulation.getShip(), simulation.getBody("Earth")).getPeriod();
         TrajectoryPredictor.Prediction plain = TrajectoryPredictor.predict(simulation, period, 20_000, 0.0);
         TrajectoryPredictor.Prediction boosted = TrajectoryPredictor.predict(simulation, period, 20_000, 100.0);
         double plainMax = plain.getPath().stream().mapToDouble(Vector2D::magnitude).max().orElse(0);

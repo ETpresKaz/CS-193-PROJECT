@@ -12,17 +12,32 @@ public class LunarTransferTest {
 
     private static final double CAPTURE_ALTITUDE = 100_000;
 
+    /**
+     * Just Earth and a Moon on a circular 384,400 km orbit, a quarter turn ahead
+     * of a ship in a 400 km orbit: the textbook setup the planner's numbers are
+     * checked against. (The scenarios use the full solar system instead, where
+     * the Sun bends the path; the autopilot tests fly that.)
+     */
+    private static Simulation textbookEarthMoon(double timeStep) {
+        CelestialBody earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector2D(0, 0), new Vector2D(0, 0),
+                Constants.EARTH_RADIUS);
+        CelestialBody moon = CelestialBody.inCircularOrbit("Moon", Constants.MOON_MASS, Constants.MOON_RADIUS, earth,
+                Constants.MOON_ORBIT_RADIUS, Math.PI / 2);
+        Spacecraft ship = Scenarios.shipInCircularOrbit("Ship", earth, 400_000, 0);
+        return new Simulation(java.util.List.of(earth, moon), ship, timeStep);
+    }
+
     private static CelestialBody moonOf(Simulation simulation) {
-        return simulation.getCelestialBodies().get(1);
+        return simulation.getBody("Moon");
     }
 
     private static LunarTransfer plan(Simulation simulation) {
-        return LunarTransfer.plan(simulation.getShip(), simulation.getEarth(), moonOf(simulation), CAPTURE_ALTITUDE);
+        return LunarTransfer.plan(simulation.getShip(), simulation.getBody("Earth"), moonOf(simulation), CAPTURE_ALTITUDE);
     }
 
     @Test
     public void planNumbersTest() {
-        LunarTransfer plan = plan(Scenarios.earthMoon(1.0));
+        LunarTransfer plan = plan(textbookEarthMoon(1.0));
         // the Moon starts a quarter orbit ahead of the ship
         assertEquals(90.0, Math.toDegrees(plan.getCurrentPhase()), 0.01);
         // pi - (moon rate x transfer time): the Moon must lead by about 116 degrees
@@ -38,7 +53,7 @@ public class LunarTransferTest {
 
     @Test
     public void captureBurnFormulaTest() {
-        LunarTransfer plan = plan(Scenarios.earthMoon(1.0));
+        LunarTransfer plan = plan(textbookEarthMoon(1.0));
         double moonMu = Constants.GRAVITATIONAL_CONSTANT * Constants.MOON_MASS;
         double rp = plan.getCaptureRadius();
         double vInf = plan.getArrivalSpeed();
@@ -50,7 +65,7 @@ public class LunarTransferTest {
 
     @Test
     public void phaseMatchesAfterWaitingTest() {
-        Simulation simulation = Scenarios.earthMoon(1.0);
+        Simulation simulation = textbookEarthMoon(1.0);
         LunarTransfer before = plan(simulation);
         simulation.start();
         int steps = (int) Math.round(before.getTimeToWindow());
@@ -63,7 +78,7 @@ public class LunarTransferTest {
 
     @Test
     public void burnStartIsHalfABurnBeforeWindowTest() {
-        LunarTransfer plan = plan(Scenarios.earthMoon(1.0));
+        LunarTransfer plan = plan(textbookEarthMoon(1.0));
         double halfBurn = Spacecraft.burnDuration(plan.getDepartureDeltaV()) / 2;
         assertEquals(154, halfBurn, 1);
         assertEquals(plan.getTimeToWindow() - halfBurn, plan.getTimeToBurnStart(), 1e-9);
@@ -72,7 +87,7 @@ public class LunarTransferTest {
     @Test
     public void burnStartGoesNegativeDuringBurnTest() {
         // just after the window, the burn should still be "on", not jump to the next window
-        Simulation simulation = Scenarios.earthMoon(1.0);
+        Simulation simulation = textbookEarthMoon(1.0);
         LunarTransfer before = plan(simulation);
         simulation.start();
         int steps = (int) Math.round(before.getTimeToWindow()) + 30;
@@ -86,10 +101,10 @@ public class LunarTransferTest {
 
     @Test
     public void synodicPeriodTest() {
-        Simulation simulation = Scenarios.earthMoon(1.0);
+        Simulation simulation = textbookEarthMoon(1.0);
         LunarTransfer plan = plan(simulation);
         Spacecraft ship = simulation.getShip();
-        CelestialBody earth = simulation.getEarth();
+        CelestialBody earth = simulation.getBody("Earth");
         Vector2D r = ship.getPosition().subtract(earth.getPosition());
         Vector2D v = ship.getVelocity().subtract(earth.getVelocity());
         Vector2D rm = moonOf(simulation).getPosition().subtract(earth.getPosition());
@@ -102,8 +117,8 @@ public class LunarTransferTest {
     @Test
     public void mirroredSystemGivesSamePlanTest() {
         // flip y on everything: the ship and Moon now go clockwise, and the plan should not change
-        Simulation normal = Scenarios.earthMoon(1.0);
-        Simulation mirrored = Scenarios.earthMoon(1.0);
+        Simulation normal = textbookEarthMoon(1.0);
+        Simulation mirrored = textbookEarthMoon(1.0);
         for (Body body : mirrored.getAllBodies()) {
             body.setPosition(new Vector2D(body.getPosition().getX(), -body.getPosition().getY()));
             body.setVelocity(new Vector2D(body.getVelocity().getX(), -body.getVelocity().getY()));
@@ -118,9 +133,9 @@ public class LunarTransferTest {
 
     @Test
     public void instantBurnReachesMoonAndCapturesTest() {
-        Simulation simulation = Scenarios.earthMoon(1.0);
+        Simulation simulation = textbookEarthMoon(1.0);
         Spacecraft ship = simulation.getShip();
-        CelestialBody earth = simulation.getEarth();
+        CelestialBody earth = simulation.getBody("Earth");
         CelestialBody moon = moonOf(simulation);
         simulation.start();
         int wait = (int) Math.round(plan(simulation).getTimeToWindow());
@@ -164,9 +179,9 @@ public class LunarTransferTest {
     @Test
     public void finiteBurnToTargetApoapsisReachesMoonTest() {
         // fly it the way a player would: start at the burn time, burn prograde until apoapsis hits the target
-        Simulation simulation = Scenarios.earthMoon(0.1);
+        Simulation simulation = textbookEarthMoon(0.1);
         Spacecraft ship = simulation.getShip();
-        CelestialBody earth = simulation.getEarth();
+        CelestialBody earth = simulation.getBody("Earth");
         CelestialBody moon = moonOf(simulation);
         simulation.start();
         int wait = (int) Math.round(plan(simulation).getTimeToBurnStart() / 0.1);
@@ -193,9 +208,9 @@ public class LunarTransferTest {
 
     @Test
     public void invalidArgumentsTest() {
-        Simulation simulation = Scenarios.earthMoon(1.0);
+        Simulation simulation = textbookEarthMoon(1.0);
         Spacecraft ship = simulation.getShip();
-        CelestialBody earth = simulation.getEarth();
+        CelestialBody earth = simulation.getBody("Earth");
         CelestialBody moon = moonOf(simulation);
         assertThrows(IllegalArgumentException.class, () -> LunarTransfer.plan(null, earth, moon, 0));
         assertThrows(IllegalArgumentException.class, () -> LunarTransfer.plan(ship, null, moon, 0));

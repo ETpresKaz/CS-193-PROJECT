@@ -1,42 +1,62 @@
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Locale;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CompletionException;
+import java.util.concurrent.Executor;
+
 /**
  * Autopilot class
- * Flies a whole Earth-to-Moon or Moon-to-Earth trip on its own:
+ * Flies one ship on a whole trip on its own. Each ship can have its own autopilot.
+ * There is one kind for each kind of trip:
+ *
+ *   AltitudeAutopilot   a new circular orbit around the same body (burn, coast half an orbit, burn)
+ *   MoonAutopilot       a planet to one of its moons, or a moon back down to its planet
+ *   SiblingAutopilot    one planet to another, or one moon of a planet to another
+ *
+ * Every trip goes through the same phases:
  *
  *   1. WAITING          wait for the departure point (launch window or escape angle)
  *   2. DEPARTURE_BURN   leave the current orbit
- *   3. COASTING         coast, with up to two small course corrections
+ *   3. COASTING         coast, with a few small course corrections (CourseCorrection)
  *   4. CAPTURE_BURN     slow down at closest approach into a round orbit
  *   5. DONE
  *
- * It flies with the same engine as the player (burn modes and full 10 m/s^2
- * thrust), only throttling down on the very last physics step of a burn so the
- * burn ends on exactly the planned delta-v.
+ * This class holds what they share: the burns, the capture, rounding off a
+ * lopsided orbit, the time warp and step size, and the math log. It flies with
+ * the same engine as the player (burn modes and full 10 m/s^2 thrust), only
+ * throttling down on the very last physics step of a burn so the burn ends on
+ * exactly the planned delta-v.
  *
- * Course corrections are found by "shooting": the trajectory predictor is run
- * with different small prograde/retrograde burns, and bisection finds the burn
- * whose predicted closest approach is the target altitude.
+ * A course correction search can take a good fraction of a second. Given an
+ * executor (searchInBackground), the autopilot runs it there on a copy of the
+ * simulation and reports isThinking() until it is done; the caller should hold
+ * simulation time still meanwhile, so the burn happens at the moment it was
+ * worked out for. Without one, the search runs straight away.
  *
  * The autopilot also suggests a time warp so that each part of the trip takes a
  * set number of real seconds, and the whole trip plays out in about a minute.
  * Call beforeStep() before every Simulation.update().
  * @author Ethan Kazenske
- * @version 1.0
+ * @version 2.0
  * @since 2026-12-10
  */
 
-public final class Autopilot {
-    public enum Mission { TO_MOON, TO_EARTH }
+public abstract class Autopilot {
+    public enum Mission { TO_MOON, TO_PLANET, CHANGE_ALTITUDE, TO_SIBLING }
 
     public enum Phase { WAITING, DEPARTURE_BURN, COASTING, CORRECTION_BURN, CAPTURE_BURN, DONE, CANCELLED, ABORTED }
 
-    public static final double LUNAR_ORBIT_ALTITUDE = 100_000;
-    public static final double EARTH_ORBIT_ALTITUDE = 400_000;
     public static final double BURN_TIME_STEP = 0.1;
     public static final double MAX_TRIP_TIME = 12 * 86400.0;
+    // corrections smaller than this are not worth a burn
     private static final double MIN_CORRECTION = 0.05;
-    private static final double MAX_CORRECTION = 300.0;
-    private static final double AIM_TOLERANCE = 5_000;
-    private static final double MAX_WARP = TimeWarp.MAX_WARP;
+    // eccentricity left after a capture that is fine as it is
+    private static final double ROUND_ENOUGH = 0.01;
+    private static final double MOON_STEPS_PER_ORBIT = 5000;
+    private static final int MATH_LOG_EVENTS = 4;
+    // an orbit has to stay well inside the sphere of influence, or the parent's pull takes it away
+    static final double ORBIT_SPHERE_FRACTION = 0.75;
 
     // real seconds each part of the trip should take on screen
     private static final double WAIT_SECONDS = 7;
@@ -46,92 +66,173 @@ public final class Autopilot {
     private static final double CAPTURE_SECONDS = 4;
 
     private final Mission mission;
-    private final Simulation simulation;
-    private final Spacecraft ship;
-    private final CelestialBody earth;
-    private final CelestialBody moon;
-    private final CelestialBody destination;
-    private final double targetRadius;
-    private final double targetSide;
+    protected final Simulation simulation;
+    protected final Spacecraft ship;
+    protected final CelestialBody destination;
+    protected final double targetRadius;
+    // which way round the destination to arrive: +1 counterclockwise, -1 clockwise, 0 not picked yet
+    protected double targetSide;
     private final double startTime;
+    private final double maxTripTime;
 
     private Phase phase = Phase.WAITING;
-    private String status = "";
-    private double remainingSimTime = 0;
+    protected String status = "";
+    // simulation time left in the current part of the trip, for the time warp
+    protected double remainingSimTime = 0;
+    // time until the next thing that has to happen on the dot (a burn); infinity while cruising
+    protected double nextEventIn = Double.POSITIVE_INFINITY;
     private double phaseRealSeconds = 0;
     private double coastRealSeconds = 0;
 
-    // current burn
-    private double burnTarget = 0;
-    private double burnCap = Double.POSITIVE_INFINITY;
+    // current burn: the delta-v to burn exactly, and the most a burn may use
+    protected double burnTarget = 0;
+    protected double burnCap = Double.POSITIVE_INFINITY;
     private double lastEccentricity = Double.POSITIVE_INFINITY;
 
-    // coasting
-    private int correctionsDone = 0;
-    private double expectedCaptureTime = Double.NaN;
-    private double previousStartIn = Double.NaN;
+    protected int correctionsDone = 0;
+    protected double expectedCaptureTime = Double.NaN;
+    // the last countdown to a burn point, to notice when it wraps round (the point just went by)
+    protected double previousStartIn = Double.NaN;
+    // after a capture that left the orbit lopsided: rounding it off
+    private boolean roundingOff = false;
+    // where to round it off: apoapsis (burn prograde) or periapsis (burn retrograde)
+    private boolean roundOffAtApoapsis = true;
 
-    private Autopilot(Mission mission, Simulation simulation) {
+    // course correction searches: where to run them (null = straight away), and the one running
+    private Executor searches;
+    private CompletableFuture<CourseCorrection.Result> pendingCorrection;
+
+    // the math panel: the most recent calculations, newest first
+    private final List<List<String>> mathLog = new ArrayList<>();
+
+    protected Autopilot(Mission mission, Simulation simulation, Spacecraft ship, CelestialBody destination,
+            double targetRadius, double targetSide, double maxTripTime) {
         this.mission = mission;
         this.simulation = simulation;
-        this.ship = simulation.getShip();
-        this.earth = simulation.getEarth();
-        this.moon = simulation.getCelestialBodies().get(1);
-        this.destination = mission == Mission.TO_MOON ? moon : earth;
-        this.targetRadius = destination.getRadius()
-                + (mission == Mission.TO_MOON ? LUNAR_ORBIT_ALTITUDE : EARTH_ORBIT_ALTITUDE);
-        // arrive going the same way round as the Moon goes round Earth
-        Vector2D moonR = moon.getPosition().subtract(earth.getPosition());
-        Vector2D moonV = moon.getVelocity().subtract(earth.getVelocity());
-        this.targetSide = moonR.cross(moonV) >= 0 ? 1.0 : -1.0;
+        this.ship = ship;
+        this.destination = destination;
+        this.targetRadius = targetRadius;
+        this.targetSide = targetSide;
         this.startTime = simulation.getSimulationTime();
+        this.maxTripTime = maxTripTime;
         ship.setThrottle(1.0);
         status = label() + "planning";
     }
 
+    // ---------- starting a trip ----------
+
     /**
-     * @return null if the mission can start now, otherwise the reason it can't
+     * The moon a mission would use if none is named. Going to a moon: the first
+     * moon of the body the ship orbits. Going back: the moon the ship orbits.
+     * Failing that, any moon, so whyCannotStart can say where the ship needs to be.
+     * @return the moon, or null if the simulation has none
+     */
+    public static CelestialBody defaultMoon(Mission mission, Simulation simulation, Spacecraft ship) {
+        return MoonAutopilot.chooseMoon(mission, simulation, ship);
+    }
+
+    /**
+     * Whether the first ship can fly the mission with the default moon.
      */
     public static String whyCannotStart(Mission mission, Simulation simulation) {
         if (mission == null || simulation == null) {
             throw new IllegalArgumentException("Mission and simulation cannot be null");
         }
-        if (simulation.getCelestialBodies().size() < 2) {
-            return "No Moon in this scenario (try 4 or 5)";
-        }
-        if (simulation.hasCrashed()) {
-            return "The ship has crashed";
-        }
-        CelestialBody earth = simulation.getEarth();
-        CelestialBody moon = simulation.getCelestialBodies().get(1);
         Spacecraft ship = simulation.getShip();
-        if (mission == Mission.TO_MOON) {
-            if (simulation.getReferenceBody() != earth) {
-                return "Must be orbiting Earth";
-            }
-            OrbitalElements orbit = OrbitalElements.of(ship, earth);
-            double moonDistance = moon.getPosition().distanceTo(earth.getPosition());
-            if (!orbit.isBound() || orbit.getApoapsis() > moonDistance / 2) {
-                return "Must be in a low Earth orbit";
-            }
-        } else {
-            if (simulation.getReferenceBody() != moon) {
-                return "Must be orbiting the Moon";
-            }
-            if (!OrbitalElements.of(ship, moon).isBound()) {
-                return "Must be in orbit around the Moon";
-            }
-        }
-        return null;
+        return whyCannotStart(mission, simulation, ship, defaultMoon(mission, simulation, ship));
     }
 
+    /**
+     * @param moon the moon to fly to (TO_MOON) or to leave (TO_PLANET); its parent is the planet
+     * @return null if the mission can start now, otherwise the reason it can't
+     */
+    public static String whyCannotStart(Mission mission, Simulation simulation, Spacecraft ship, CelestialBody moon) {
+        return MoonAutopilot.whyCannotGo(mission, simulation, ship, moon);
+    }
+
+    /**
+     * Starts the mission for the first ship with the default moon.
+     */
     public static Autopilot start(Mission mission, Simulation simulation) {
-        String reason = whyCannotStart(mission, simulation);
+        if (mission == null || simulation == null) {
+            throw new IllegalArgumentException("Mission and simulation cannot be null");
+        }
+        Spacecraft ship = simulation.getShip();
+        return start(mission, simulation, ship, defaultMoon(mission, simulation, ship));
+    }
+
+    /**
+     * Starts a trip between a planet and one of its moons.
+     */
+    public static Autopilot start(Mission mission, Simulation simulation, Spacecraft ship, CelestialBody moon) {
+        if (mission == Mission.CHANGE_ALTITUDE) {
+            throw new IllegalArgumentException("Use fly with an altitude plan to change altitude");
+        }
+        String reason = whyCannotStart(mission, simulation, ship, moon);
         if (reason != null) {
             throw new IllegalStateException(reason);
         }
-        return new Autopilot(mission, simulation);
+        return new MoonAutopilot(mission, simulation, ship, moon);
     }
+
+    /**
+     * Whether the autopilot can fly a transfer planned with TransferPlanner (the T search).
+     * @return null if it can, otherwise the reason it can't
+     */
+    public static String whyCannotFly(TransferPlanner.Plan plan, Simulation simulation, Spacecraft ship) {
+        if (plan == null || simulation == null || ship == null) {
+            throw new IllegalArgumentException("Plan, simulation and ship cannot be null");
+        }
+        switch (plan.getKind()) {
+            case ALTITUDE:
+                return AltitudeAutopilot.whyCannotFly(simulation, ship, plan.getFrom());
+            case TO_MOON:
+                String tooSmall = whyCannotOrbit(simulation, plan.getTarget());
+                return tooSmall != null ? tooSmall : whyCannotStart(Mission.TO_MOON, simulation, ship, plan.getTarget());
+            case TO_PARENT:
+                return whyCannotStart(Mission.TO_PLANET, simulation, ship, plan.getFrom());
+            default:
+                return SiblingAutopilot.whyCannotFly(simulation, ship, plan.getFrom(), plan.getTarget());
+        }
+    }
+
+    /**
+     * A body can only be orbited if the capture orbit fits inside its sphere of
+     * influence. Phobos's gravity only beats Mars's out to about 7 km from its
+     * center, which is inside Phobos itself.
+     * @return null if it can be orbited, otherwise why not
+     */
+    public static String whyCannotOrbit(Simulation simulation, CelestialBody body) {
+        double sphere = simulation.sphereOfInfluenceRadius(body);
+        if (body.getRadius() + TransferPlanner.captureAltitude(body) < ORBIT_SPHERE_FRACTION * sphere) {
+            return null;
+        }
+        return String.format("%s is too small to orbit: its gravity only beats %s's out to %,.0f km from its center",
+                body.getName(), simulation.getParent(body).getName(), sphere / 1000);
+    }
+
+    /**
+     * Starts flying a transfer planned with TransferPlanner (the T search).
+     */
+    public static Autopilot fly(TransferPlanner.Plan plan, Simulation simulation, Spacecraft ship) {
+        String reason = whyCannotFly(plan, simulation, ship);
+        if (reason != null) {
+            throw new IllegalStateException(reason);
+        }
+        switch (plan.getKind()) {
+            case ALTITUDE:
+                return new AltitudeAutopilot(simulation, ship, plan.getFrom(), plan.getTargetAltitude());
+            case TO_MOON:
+                return new MoonAutopilot(Mission.TO_MOON, simulation, ship, plan.getTarget());
+            case TO_PARENT:
+                return new MoonAutopilot(Mission.TO_PLANET, simulation, ship, plan.getFrom());
+            default:
+                return new SiblingAutopilot(simulation, ship, plan.getFrom(), plan.getTarget(),
+                        InterplanetaryTransfer.findWindow(simulation, plan.getFrom(), plan.getTarget()));
+        }
+    }
+
+    // ---------- each step ----------
 
     /**
      * Decides what the engine does for the next physics step.
@@ -140,27 +241,31 @@ public final class Autopilot {
         if (!isActive()) {
             return;
         }
-        if (simulation.hasCrashed()) {
-            abort("crashed into " + simulation.getCrashedInto().getName());
+        if (pendingCorrection != null && !finishCorrectionSearch()) {
             return;
         }
-        if (simulation.getSimulationTime() - startTime > MAX_TRIP_TIME) {
+        nextEventIn = Double.POSITIVE_INFINITY;
+        if (simulation.hasCrashed(ship)) {
+            abort("crashed into " + simulation.getCrashedInto(ship).getName());
+            return;
+        }
+        if (simulation.getSimulationTime() - startTime > maxTripTime) {
             abort("missed " + destination.getName());
             return;
         }
         switch (phase) {
             case WAITING:
-                if (mission == Mission.TO_MOON) {
-                    waitForLaunchWindow();
-                } else {
-                    waitForEscapePoint();
-                }
+                waitToDepart();
                 break;
             case DEPARTURE_BURN:
-                continueDepartureBurn();
+                continueDeparture();
                 break;
             case COASTING:
-                coast();
+                if (roundingOff) {
+                    coastToApsis(roundOffAtApoapsis);
+                } else {
+                    coast();
+                }
                 break;
             case CORRECTION_BURN:
                 continueExactBurn(Phase.COASTING);
@@ -173,40 +278,49 @@ public final class Autopilot {
         }
     }
 
-    // ---------- 1. waiting ----------
+    /** 1. Waits for the departure point, and starts the departure burn there. */
+    protected abstract void waitToDepart();
 
-    private void waitForLaunchWindow() {
-        LunarTransfer plan = LunarTransfer.plan(ship, earth, moon, LUNAR_ORBIT_ALTITUDE);
-        double startIn = plan.getTimeToBurnStart();
-        remainingSimTime = startIn;
-        status = label() + "waiting for launch window, burn in " + formatDuration(startIn);
-        if (startIn <= 0) {
-            // burn until the orbit reaches out to the aim point; the coast corrections clean up the rest
-            burnTarget = plan.getTargetApoapsis();
-            burnCap = plan.getDepartureDeltaV() * 1.1;
-            beginBurn(Phase.DEPARTURE_BURN, BurnMode.PROGRADE);
-        }
+    /** 2. Keeps the departure burn going, and starts coasting once it is done. */
+    protected abstract void continueDeparture();
+
+    /** 3. Coasts to the destination, with course corrections, until the capture burn starts. */
+    protected abstract void coast();
+
+    /** Called once the departure burn is over and the coast begins. */
+    protected void onCoastStart() {
     }
 
+    protected final void startCoast() {
+        phase = Phase.COASTING;
+        phaseRealSeconds = 0;
+        previousStartIn = Double.NaN;
+        onCoastStart();
+    }
+
+    // ---------- shared departure ----------
+
     /**
-     * Leaving the Moon: escape on a hyperbola whose outgoing direction points
-     * backwards along the Moon's path, so the ship is left slower than the Moon
-     * and falls toward Earth. On a hyperbola the outgoing direction is
-     * nu_inf = acos(-1 / e) past periapsis, so the burn happens nu_inf before it.
+     * Leaving a body: escape on a hyperbola whose outgoing direction points the
+     * given way. Leaving a moon that is backwards along the moon's path, so the
+     * ship is left slower than the moon and falls toward the planet. On a
+     * hyperbola the outgoing direction is nu_inf = acos(-1 / e) past periapsis,
+     * so the burn happens nu_inf before it.
+     * @param direction which way to be heading once free of the body
+     * @param vInf speed relative to the body once free of it
+     * @param waiting what the status line says while counting down
      */
-    private void waitForEscapePoint() {
-        double moonMu = Constants.GRAVITATIONAL_CONSTANT * moon.getMass();
-        Vector2D r = ship.getPosition().subtract(moon.getPosition());
-        Vector2D v = ship.getVelocity().subtract(moon.getVelocity());
+    protected void waitForEscapePoint(CelestialBody body, Vector2D direction, double vInf, String waiting) {
+        double bodyMu = Constants.GRAVITATIONAL_CONSTANT * body.getMass();
+        Vector2D r = ship.getPosition().subtract(body.getPosition());
+        Vector2D v = ship.getVelocity().subtract(body.getVelocity());
         double orbitDirection = r.cross(v) >= 0 ? 1.0 : -1.0;
-        double vInf = returnArrivalSpeed();
-        double escapeSpeed = Math.sqrt(vInf * vInf + 2 * moonMu / r.magnitude());
+        double escapeSpeed = Math.sqrt(vInf * vInf + 2 * bodyMu / r.magnitude());
         double deltaV = escapeSpeed - v.magnitude();
-        double eccentricity = 1 + r.magnitude() * vInf * vInf / moonMu;
+        double eccentricity = 1 + r.magnitude() * vInf * vInf / bodyMu;
         double asymptoteAngle = Math.acos(-1.0 / eccentricity);
 
-        Vector2D backwards = moon.getVelocity().subtract(earth.getVelocity()).normalize().negate();
-        Vector2D burnPoint = backwards.rotate(-orbitDirection * asymptoteAngle);
+        Vector2D burnPoint = direction.rotate(-orbitDirection * asymptoteAngle);
         double angleToGo = orbitDirection * Math.atan2(r.cross(burnPoint), r.dot(burnPoint));
         if (angleToGo < 0) {
             angleToGo += 2 * Math.PI;
@@ -214,7 +328,8 @@ public final class Autopilot {
         double angularRate = Math.abs(r.cross(v)) / r.magnitudeSquared();
         double startIn = angleToGo / angularRate - Spacecraft.burnDuration(deltaV) / 2;
         remainingSimTime = Math.max(0, startIn);
-        status = label() + "waiting for departure point, burn in " + formatDuration(startIn);
+        nextEventIn = remainingSimTime;
+        status = label() + waiting + ", burn in " + formatDuration(startIn);
         // start once the countdown reaches zero, or if it wrapped round (the point just went by)
         boolean wrapped = !Double.isNaN(previousStartIn) && startIn > previousStartIn + 60;
         previousStartIn = startIn;
@@ -222,180 +337,229 @@ public final class Autopilot {
             burnTarget = deltaV;
             beginBurn(Phase.DEPARTURE_BURN, BurnMode.PROGRADE);
             continueExactBurn(null);
+            logMath("Escape from " + body.getName(),
+                    String.format("v∞ = %s m/s, r = %s km, μ = %s", MathSheet.num(vInf), MathSheet.km(r.magnitude()),
+                            MathSheet.num(bodyMu)),
+                    String.format("hyperbola e = 1 + r v∞² / μ = %s", MathSheet.num(eccentricity)),
+                    String.format("leaves at ν∞ = acos(−1/e) = %.1f° past the burn", Math.toDegrees(asymptoteAngle)),
+                    String.format("Δv = √(v∞² + 2μ/r) − v = %s − %s = %s m/s", MathSheet.num(escapeSpeed),
+                            MathSheet.num(v.magnitude()), MathSheet.num(deltaV)),
+                    String.format("burn %s s, starting half of it before the point",
+                            MathSheet.num(Spacecraft.burnDuration(deltaV))));
         }
     }
 
     /**
-     * Speed relative to the Moon needed after escaping so that, back in Earth's
-     * frame, the ship is at the high point of a transfer orbit down to the target.
+     * Keeps an exact departure burn going, and starts coasting once it is done.
+     * @param burning what the status line calls the burn
      */
-    private double returnArrivalSpeed() {
-        double earthMu = Constants.GRAVITATIONAL_CONSTANT * earth.getMass();
-        double moonDistance = moon.getPosition().distanceTo(earth.getPosition());
-        double transferA = (moonDistance + targetRadius) / 2;
-        double apoapsisSpeed = Math.sqrt(earthMu * (2 / moonDistance - 1 / transferA));
-        double moonSpeed = moon.getVelocity().subtract(earth.getVelocity()).magnitude();
-        return moonSpeed - apoapsisSpeed;
-    }
-
-    // ---------- 2. departure ----------
-
-    private void continueDepartureBurn() {
-        if (mission == Mission.TO_MOON) {
-            OrbitalElements orbit = OrbitalElements.of(ship, earth);
-            remainingSimTime = Spacecraft.burnDuration(burnCap / 1.1 - ship.getBurnDeltaV());
-            status = label() + String.format("departure burn, %,.0f m/s", ship.getBurnDeltaV());
-            if (orbit.getApoapsis() >= burnTarget || ship.getBurnDeltaV() >= burnCap) {
-                endBurn();
-                startCoast();
-            }
+    protected void continueExactDeparture(String burning) {
+        continueExactBurn(null);
+        if (phase == Phase.DEPARTURE_BURN) {
+            status = label() + String.format("%s, %,.0f / %,.0f m/s", burning, ship.getBurnDeltaV(), burnTarget);
         } else {
-            continueExactBurn(null);
-            if (phase == Phase.DEPARTURE_BURN) {
-                status = label() + String.format("escape burn, %,.0f / %,.0f m/s", ship.getBurnDeltaV(), burnTarget);
-            } else {
-                startCoast();
-            }
+            startCoast();
         }
     }
 
-    // ---------- 3. coasting ----------
+    // ---------- course corrections ----------
 
-    private void startCoast() {
-        phase = Phase.COASTING;
-        phaseRealSeconds = 0;
-        updateExpectedArrival(predict(0.0));
-    }
-
-    private void coast() {
-        double distanceFromStart = mission == Mission.TO_MOON
-                ? ship.getPosition().distanceTo(earth.getPosition())
-                : ship.getPosition().distanceTo(moon.getPosition());
-        double distanceToGo = ship.getPosition().distanceTo(destination.getPosition());
-        // first correction once well clear of the start, second when getting close
-        boolean firstDue = correctionsDone == 0 && distanceFromStart > 100_000_000;
-        boolean secondDue = correctionsDone == 1 && distanceToGo < 120_000_000;
-        if (firstDue || secondDue) {
-            correctionsDone++;
-            double correction = solveCorrection();
-            if (Math.abs(correction) >= MIN_CORRECTION) {
-                burnTarget = Math.abs(correction);
-                beginBurn(Phase.CORRECTION_BURN, correction > 0 ? BurnMode.PROGRADE : BurnMode.RETROGRADE);
-                continueExactBurn(Phase.COASTING);
-                status = label() + String.format("course correction, %.2f m/s", correction);
-                return;
-            }
+    /**
+     * Works out a course correction and starts the burn. Without an executor
+     * that happens now; with one, the search runs there, and the burn starts
+     * once it is done (meanwhile isThinking() is true).
+     * @return true if a burn started or a search is running: the caller has nothing more to do this step
+     */
+    protected boolean correct(CourseCorrection search) {
+        if (searches == null) {
+            return applyCorrection(search.solve());
         }
-
-        if (simulation.getReferenceBody() == destination) {
-            OrbitalElements orbit = OrbitalElements.of(ship, destination);
-            double periapsisSpeed = Math.sqrt(orbit.getMu() * (2 / orbit.getPeriapsis() - 1 / orbit.getSemiMajorAxis()));
-            double captureDeltaV = periapsisSpeed - Math.sqrt(orbit.getMu() / orbit.getPeriapsis());
-            double startIn = orbit.getTimeToPeriapsis() - Spacecraft.burnDuration(captureDeltaV) / 2;
-            remainingSimTime = Math.max(0, startIn);
-            status = label() + "approaching " + destination.getName() + ", capture in " + formatDuration(startIn);
-            if (startIn <= 0) {
-                burnCap = captureDeltaV * 1.5;
-                lastEccentricity = Double.POSITIVE_INFINITY;
-                beginBurn(Phase.CAPTURE_BURN, BurnMode.RETROGRADE);
-            }
-            return;
-        }
-        remainingSimTime = Double.isNaN(expectedCaptureTime)
-                ? 86400 : Math.max(0, expectedCaptureTime - simulation.getSimulationTime());
-        status = label() + "coasting to " + destination.getName() + ", arrive in " + formatDuration(remainingSimTime);
-    }
-
-    private TrajectoryPredictor.Prediction predict(double progradeDeltaV) {
-        double duration = Double.isNaN(expectedCaptureTime)
-                ? 7 * 86400
-                : Math.max(86400, 1.5 * (expectedCaptureTime - simulation.getSimulationTime()));
-        return TrajectoryPredictor.predict(simulation, Math.min(duration, 8 * 86400),
-                TrajectoryPredictor.DEFAULT_MAX_STEPS, progradeDeltaV);
-    }
-
-    private void updateExpectedArrival(TrajectoryPredictor.Prediction prediction) {
-        expectedCaptureTime = simulation.getSimulationTime() + prediction.getClosestApproachTime(destination);
+        pendingCorrection = CompletableFuture.supplyAsync(search::solve, searches);
+        remainingSimTime = 0;
+        status = label() + "working out course correction " + correctionsDone;
+        return true;
     }
 
     /**
-     * Finds the burn that makes the predicted closest approach land on the target
-     * radius, on the target side. Brackets a sign change, then bisects.
-     * @return signed delta-v, or 0 if no burn within range does it
+     * @return true if the search is done (and its answer used), false if it is still running
      */
-    private double solveCorrection() {
-        double atZero = aimError(0.0);
-        if (Math.abs(atZero) < AIM_TOLERANCE) {
-            return 0.0;
+    private boolean finishCorrectionSearch() {
+        if (!pendingCorrection.isDone()) {
+            return false;
         }
-        double low = 0.0;
-        double high = Double.NaN;
-        double lowError = atZero;
-        for (double step = 0.5; step <= MAX_CORRECTION; step *= 2) {
-            for (double candidate : new double[] {step, -step}) {
-                double error = aimError(candidate);
-                if (Math.signum(error) != Math.signum(atZero)) {
-                    high = candidate;
-                    low = candidate / 2;
-                    lowError = aimError(low);
-                    if (Math.signum(lowError) != Math.signum(atZero)) {
-                        low = 0.0;
-                        lowError = atZero;
-                    }
-                    break;
-                }
-            }
-            if (!Double.isNaN(high)) {
-                break;
-            }
+        CourseCorrection.Result result;
+        try {
+            result = pendingCorrection.join();
+        } catch (CompletionException e) {
+            pendingCorrection = null;
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            abort("course correction failed (" + cause.getMessage() + ")");
+            return false;
         }
-        if (Double.isNaN(high)) {
-            return 0.0;
-        }
-        double mid = high;
-        for (int i = 0; i < 40; i++) {
-            mid = (low + high) / 2;
-            double error = aimError(mid);
-            if (Math.abs(error) < AIM_TOLERANCE) {
-                break;
-            }
-            if (Math.signum(error) == Math.signum(lowError)) {
-                low = mid;
-                lowError = error;
-            } else {
-                high = mid;
-            }
-        }
-        updateExpectedArrival(predict(mid));
-        return mid;
+        pendingCorrection = null;
+        // if the answer was to burn, this step is taken care of
+        return !applyCorrection(result);
     }
 
-    private double aimError(double progradeDeltaV) {
-        TrajectoryPredictor.Prediction prediction = predict(progradeDeltaV);
-        return prediction.getSignedClosestDistance(destination) - targetSide * targetRadius;
+    /**
+     * @return true if the correction is big enough to burn, and the burn has started
+     */
+    private boolean applyCorrection(CourseCorrection.Result result) {
+        targetSide = result.targetSide();
+        if (!Double.isNaN(result.approachTime())) {
+            expectedCaptureTime = result.approachTime();
+        }
+        String mode = result.mode().name().toLowerCase(Locale.ROOT).replace('_', ' ');
+        logMath(String.format("Course correction %d (%s)", correctionsDone,
+                        result.onForecast() ? "predicted on the forecast" : "predicted with full gravity"),
+                String.format("aim: pass %s km from %s's center, %s", MathSheet.km(targetRadius), destination.getName(),
+                        targetSide >= 0 ? "counterclockwise" : "clockwise"),
+                "f(Δv) = s d_min(Δv) − s_target r_target, widened until it changes sign, then halved",
+                String.format("%d predicted paths: burn %s m/s %s", result.paths(),
+                        MathSheet.num(Math.abs(result.deltaV())), mode),
+                String.format("predicted pass: %s km, %s from now", MathSheet.km(result.predictedMiss()),
+                        formatDuration(expectedCaptureTime - simulation.getSimulationTime())));
+        if (Math.abs(result.deltaV()) < MIN_CORRECTION) {
+            return false;
+        }
+        burnTarget = Math.abs(result.deltaV());
+        beginBurn(Phase.CORRECTION_BURN, result.mode());
+        continueExactBurn(Phase.COASTING);
+        status = label() + String.format("course correction, %.2f m/s %s", Math.abs(result.deltaV()), mode);
+        return true;
+    }
+
+    /**
+     * Runs course correction searches on this executor from now on, instead of straight away.
+     */
+    public void searchInBackground(Executor executor) {
+        this.searches = executor;
+    }
+
+    /**
+     * @return true while a course correction search is running elsewhere; hold simulation time still until it is done
+     */
+    public boolean isThinking() {
+        return pendingCorrection != null;
     }
 
     // ---------- 4. capture ----------
+
+    /**
+     * Once inside the destination's sphere of influence: count down to closest
+     * approach, and start the capture burn half a burn before it.
+     * @return true if the ship is inside it
+     */
+    protected boolean approachForCapture() {
+        if (simulation.getReferenceBody(ship) != destination) {
+            return false;
+        }
+        OrbitalElements orbit = OrbitalElements.of(ship, destination);
+        double periapsisSpeed = Math.sqrt(orbit.getMu() * (2 / orbit.getPeriapsis() - 1 / orbit.getSemiMajorAxis()));
+        double captureDeltaV = periapsisSpeed - Math.sqrt(orbit.getMu() / orbit.getPeriapsis());
+        double startIn = orbit.getTimeToPeriapsis() - Spacecraft.burnDuration(captureDeltaV) / 2;
+        remainingSimTime = Math.max(0, startIn);
+        nextEventIn = remainingSimTime;
+        status = label() + "approaching " + destination.getName() + ", capture in " + formatDuration(startIn);
+        if (startIn <= 0) {
+            beginCapture(orbit.getPeriapsis(), periapsisSpeed, captureDeltaV, orbit.getMu());
+        }
+        return true;
+    }
+
+    /**
+     * Starts the capture burn: retrograde against the destination's motion,
+     * until the orbit is as round as it gets.
+     */
+    protected void beginCapture(double radius, double periapsisSpeed, double captureDeltaV, double mu) {
+        burnCap = captureDeltaV * 1.5;
+        lastEccentricity = Double.POSITIVE_INFINITY;
+        beginBurn(Phase.CAPTURE_BURN, BurnMode.RETROGRADE);
+        ship.setBurnReference(destination);
+        logMath("Capture at " + destination.getName(),
+                String.format("closest pass r = %s km", MathSheet.km(radius)),
+                String.format("v there = %s m/s, v_circ = √(μ/r) = %s m/s", MathSheet.num(periapsisSpeed),
+                        MathSheet.num(Math.sqrt(mu / radius))),
+                String.format("Δv = %s m/s retrograde, burn %s s", MathSheet.num(captureDeltaV),
+                        MathSheet.num(Spacecraft.burnDuration(captureDeltaV))),
+                "started half a burn early, stops when e stops falling");
+    }
 
     private void continueCaptureBurn() {
         OrbitalElements orbit = OrbitalElements.of(ship, destination);
         double eccentricity = orbit.getEccentricity();
         remainingSimTime = Spacecraft.burnDuration(Math.max(0, burnCap / 1.5 - ship.getBurnDeltaV()));
-        status = label() + String.format("capture burn, %,.0f m/s", ship.getBurnDeltaV());
-        // keep slowing until the orbit is as round as it gets (eccentricity stops falling)
+        status = label() + String.format("%s burn, %,.0f m/s",
+                mission == Mission.CHANGE_ALTITUDE || roundingOff ? "circularization" : "capture", ship.getBurnDeltaV());
+        // keep burning until the orbit is as round as it gets (eccentricity stops falling)
         boolean roundest = orbit.isBound() && eccentricity > lastEccentricity;
         lastEccentricity = eccentricity;
-        if (roundest || eccentricity < 0.0005 || ship.getBurnDeltaV() >= burnCap) {
-            endBurn();
-            phase = Phase.DONE;
-            status = String.format("Arrived: orbiting %s at %,.0f km (%,.0f m/s used)", destination.getName(),
-                    (orbit.getSemiMajorAxis() - destination.getRadius()) / 1000, ship.getTotalDeltaV());
+        if (!roundest && eccentricity >= 0.0005 && ship.getBurnDeltaV() < burnCap) {
+            return;
+        }
+        endBurn();
+        if (!roundingOff && orbit.isBound() && eccentricity > ROUND_ENOUGH) {
+            // a long capture burn around a fast flyby leaves the orbit lopsided (its low point can
+            // even be underground). Round it off at periapsis (keeping the low point, close to the
+            // target height) if that is safely above the ground, otherwise at apoapsis, which also
+            // lifts the low point
+            roundOffAtApoapsis = orbit.getPeriapsis()
+                    < destination.getRadius() + 0.5 * TransferPlanner.captureAltitude(destination);
+            roundingOff = true;
+            phase = Phase.COASTING;
+            phaseRealSeconds = 0;
+            previousStartIn = Double.NaN;
+            return;
+        }
+        phase = Phase.DONE;
+        status = String.format("Arrived: orbiting %s at %,.0f km (%,.0f m/s used)", destination.getName(),
+                (orbit.getSemiMajorAxis() - destination.getRadius()) / 1000, ship.getTotalDeltaV());
+        logMath("Arrived",
+                String.format("a = %s km (%s km up), e = %s", MathSheet.km(orbit.getSemiMajorAxis()),
+                        MathSheet.km(orbit.getSemiMajorAxis() - destination.getRadius()), MathSheet.num(eccentricity)),
+                String.format("total Δv = %s m/s", MathSheet.num(ship.getTotalDeltaV())));
+    }
+
+    /**
+     * Coasts to apoapsis (to burn prograde) or periapsis (to burn retrograde),
+     * then starts the burn that rounds off the orbit half a burn early. Used for
+     * burn 2 of an altitude change (apoapsis when climbing, periapsis when
+     * dropping), and to tidy up after a lopsided capture.
+     */
+    protected void coastToApsis(boolean atApoapsis) {
+        OrbitalElements orbit = OrbitalElements.of(ship, destination);
+        if (!orbit.isBound()) {
+            abort("escaping " + destination.getName());
+            return;
+        }
+        double period = orbit.getPeriod();
+        double toPeriapsis = orbit.getTimeToPeriapsis();
+        double toApsis = atApoapsis ? (toPeriapsis + period / 2) % period : toPeriapsis;
+        double apsis = atApoapsis ? orbit.getApoapsis() : orbit.getPeriapsis();
+        double speedThere = Math.sqrt(orbit.getMu() * (2 / apsis - 1 / orbit.getSemiMajorAxis()));
+        double burn2 = Math.abs(Math.sqrt(orbit.getMu() / apsis) - speedThere);
+        double startIn = toApsis - Spacecraft.burnDuration(burn2) / 2;
+        remainingSimTime = Math.max(0, startIn);
+        nextEventIn = remainingSimTime;
+        status = label() + "coasting to " + (atApoapsis ? "apoapsis" : "periapsis") + ", burn in " + formatDuration(startIn);
+        // start once the countdown reaches zero, or if it wrapped round (the point just went by)
+        boolean wrapped = !Double.isNaN(previousStartIn) && startIn > previousStartIn + period / 4;
+        previousStartIn = startIn;
+        if (startIn <= 0 || wrapped) {
+            burnCap = burn2 * 1.5 + 1;
+            lastEccentricity = Double.POSITIVE_INFINITY;
+            beginBurn(Phase.CAPTURE_BURN, atApoapsis ? BurnMode.PROGRADE : BurnMode.RETROGRADE);
+            logMath((roundingOff ? "Rounding off at " : "Circularizing at ") + (atApoapsis ? "apoapsis" : "periapsis"),
+                    String.format("r = %s km, a = %s km", MathSheet.km(apsis), MathSheet.km(orbit.getSemiMajorAxis())),
+                    String.format("v = √(μ (2/r − 1/a)) = %s m/s", MathSheet.num(speedThere)),
+                    String.format("v_circ = √(μ/r) = %s m/s", MathSheet.num(Math.sqrt(orbit.getMu() / apsis))),
+                    String.format("Δv = %s m/s, until e stops falling", MathSheet.num(burn2)));
         }
     }
 
     // ---------- burns ----------
 
-    private void beginBurn(Phase burnPhase, BurnMode mode) {
+    protected void beginBurn(Phase burnPhase, BurnMode mode) {
         ship.setBurnMode(BurnMode.NONE);
         ship.setBurnMode(mode);
         ship.setThrottle(1.0);
@@ -405,27 +569,52 @@ public final class Autopilot {
 
     /**
      * Burns until exactly burnTarget m/s is used, throttling the last step.
-     * @param next phase after the burn, or null to leave it to the caller
+     * @param next phase after the burn, or null for COASTING
      */
-    private void continueExactBurn(Phase next) {
+    protected void continueExactBurn(Phase next) {
         double remaining = burnTarget - ship.getBurnDeltaV();
         remainingSimTime = Spacecraft.burnDuration(remaining);
         if (remaining <= 1e-9) {
             endBurn();
-            if (next != null) {
-                phase = next;
-            } else {
-                phase = Phase.COASTING;
-            }
+            phase = next != null ? next : Phase.COASTING;
             return;
         }
         double fullStep = Spacecraft.THRUST_ACCELERATION * simulation.getTimeStep();
         ship.setThrottle(Math.min(1.0, remaining / fullStep));
     }
 
-    private void endBurn() {
+    protected void endBurn() {
         ship.setBurnMode(BurnMode.NONE);
         ship.setThrottle(1.0);
+        ship.setBurnReference(null);
+    }
+
+    // ---------- math log ----------
+
+    /**
+     * Records one calculation for the math panel; only the last few are kept.
+     */
+    protected void logMath(String title, String... lines) {
+        List<String> entry = new ArrayList<>();
+        entry.add(String.format("[%s] %s", Format.duration(simulation.getSimulationTime()), title));
+        for (String line : lines) {
+            entry.add("  " + line);
+        }
+        mathLog.add(0, entry);
+        while (mathLog.size() > MATH_LOG_EVENTS) {
+            mathLog.remove(mathLog.size() - 1);
+        }
+    }
+
+    /**
+     * @return the most recent calculations the autopilot made, newest first, for the math panel
+     */
+    public List<String> getMathLog() {
+        List<String> lines = new ArrayList<>();
+        for (List<String> entry : mathLog) {
+            lines.addAll(entry);
+        }
+        return lines;
     }
 
     // ---------- control ----------
@@ -433,12 +622,13 @@ public final class Autopilot {
     public void cancel() {
         if (isActive()) {
             endBurn();
+            pendingCorrection = null;
             phase = Phase.CANCELLED;
             status = label() + "cancelled";
         }
     }
 
-    private void abort(String reason) {
+    protected void abort(String reason) {
         endBurn();
         phase = Phase.ABORTED;
         status = label() + "aborted, " + reason;
@@ -446,8 +636,12 @@ public final class Autopilot {
 
     /**
      * Counts real seconds, so the suggested warp can keep each part on schedule.
+     * Time spent waiting for a correction search doesn't count.
      */
     public void frame(double realSeconds) {
+        if (isThinking()) {
+            return;
+        }
         phaseRealSeconds += realSeconds;
         if (phase == Phase.COASTING) {
             coastRealSeconds += realSeconds;
@@ -479,7 +673,7 @@ public final class Autopilot {
                 return TimeWarp.MIN_WARP;
         }
         double warp = remainingSimTime / Math.max(0.5, budgetLeft);
-        return Math.max(TimeWarp.MIN_WARP, Math.min(MAX_WARP, Math.round(warp)));
+        return Math.max(TimeWarp.MIN_WARP, Math.min(TimeWarp.MAX_WARP, Math.round(warp)));
     }
 
     /**
@@ -487,8 +681,27 @@ public final class Autopilot {
      */
     public double getMaxTimeStep() {
         boolean burning = phase == Phase.DEPARTURE_BURN || phase == Phase.CORRECTION_BURN || phase == Phase.CAPTURE_BURN;
-        return burning ? BURN_TIME_STEP : Double.POSITIVE_INFINITY;
+        if (burning) {
+            return BURN_TIME_STEP;
+        }
+        if (!isActive()) {
+            return Double.POSITIVE_INFINITY;
+        }
+        // don't step past the moment the next burn is due
+        double step = Math.max(BURN_TIME_STEP, nextEventIn / 10);
+        CelestialBody around = simulation.getParent(destination);
+        if (mission != Mission.CHANGE_ALTITUDE && around != null && around != simulation.getCentralBody()) {
+            // flying to a moon: step the moons finely enough to know where it will be to within a km
+            // (Enceladus goes round Saturn in 33 hours; at 300 s steps it drifts 70 km in a day)
+            Vector2D r = destination.getPosition().subtract(around.getPosition());
+            double mu = Constants.GRAVITATIONAL_CONSTANT * (around.getMass() + destination.getMass());
+            double period = 2 * Math.PI * Math.sqrt(Math.pow(r.magnitude(), 3) / mu);
+            step = Math.min(step, Math.max(BURN_TIME_STEP, period / MOON_STEPS_PER_ORBIT));
+        }
+        return step;
     }
+
+    // ---------- state ----------
 
     public boolean isActive() {
         return phase != Phase.DONE && phase != Phase.CANCELLED && phase != Phase.ABORTED;
@@ -502,6 +715,14 @@ public final class Autopilot {
         return mission;
     }
 
+    public Spacecraft getShip() {
+        return ship;
+    }
+
+    public CelestialBody getDestination() {
+        return destination;
+    }
+
     public String getStatus() {
         return status;
     }
@@ -510,11 +731,14 @@ public final class Autopilot {
         return correctionsDone;
     }
 
-    private String label() {
-        return mission == Mission.TO_MOON ? "To Moon: " : "To Earth: ";
+    /**
+     * @return what the status line starts with, such as "To Mars: "
+     */
+    protected String label() {
+        return "To " + destination.getName() + ": ";
     }
 
-    private static String formatDuration(double seconds) {
+    protected static String formatDuration(double seconds) {
         if (Double.isInfinite(seconds)) {
             return "never";
         }

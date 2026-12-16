@@ -11,8 +11,10 @@
 public final class TimeWarp {
     public static final double BASE_TIME_STEP = 0.1;
     public static final double MIN_WARP = 1.0;
-    public static final double MAX_WARP = 65536.0;
+    public static final double MAX_WARP = 33554432.0;
     public static final double FULL_PRECISION_WARP = 4096.0;
+    // longest step for the planets and moons: Phobos, the fastest moon, still gets 90 steps an orbit
+    public static final double MAX_TIME_STEP = 300.0;
 
     private TimeWarp() {
         // Prevent instantiation
@@ -22,7 +24,7 @@ public final class TimeWarp {
         if (warp <= 0 || Double.isNaN(warp)) {
             throw new IllegalArgumentException("Warp must be positive");
         }
-        return BASE_TIME_STEP * Math.max(1.0, warp / FULL_PRECISION_WARP);
+        return Math.min(MAX_TIME_STEP, BASE_TIME_STEP * Math.max(1.0, warp / FULL_PRECISION_WARP));
     }
 
     public static double faster(double warp) {

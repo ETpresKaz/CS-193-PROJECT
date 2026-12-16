@@ -88,4 +88,25 @@ public class CameraTest {
         assertThrows(IllegalArgumentException.class, () -> camera.zoomBy(-2));
         assertThrows(IllegalArgumentException.class, () -> camera.setZoom(Double.NaN));
     }
+
+    @Test
+    public void setViewRadiusFitsTheShorterSideTest() {
+        Camera camera = new Camera(1e-5, 1200, 800);
+        camera.setViewRadius(1e7);
+        // 1e7 m fills half of the 800 px side
+        assertEquals(400.0, 1e7 * camera.getScale(), 1e-6);
+        assertThrows(IllegalArgumentException.class, () -> camera.setViewRadius(0));
+    }
+
+    @Test
+    public void isOnScreenTest() {
+        Camera camera = new Camera(1.0, 800, 600);
+        // the center is the middle of the screen
+        assertTrue(camera.isOnScreen(new Vector2D(0, 0), 0));
+        assertTrue(camera.isOnScreen(new Vector2D(399, 299), 0));
+        assertFalse(camera.isOnScreen(new Vector2D(410, 0), 0));
+        assertTrue(camera.isOnScreen(new Vector2D(410, 0), 20));
+        camera.setCenter(new Vector2D(1000, 0));
+        assertFalse(camera.isOnScreen(new Vector2D(0, 0), 0));
+    }
 }

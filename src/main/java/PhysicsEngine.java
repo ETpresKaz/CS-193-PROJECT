@@ -24,6 +24,15 @@ public class PhysicsEngine {
         this.integrator.step(body, ship, thrust, dt);
     }
 
+    /**
+     * Moves the planets and moons together, then the ships through them (see Integrator.stepSystem).
+     * @return for each ship, the index of the body it hit, or -1
+     */
+    public int[] updateSystem(List<? extends Body> bodies, double[] radii, List<? extends Body> ships,
+            Map<? extends Body, Vector2D> thrusts, double dt) {
+        return this.integrator.stepSystem(bodies, radii, ships, thrusts, dt);
+    }
+
     public void updateAll(List<? extends Body> bodies, Map<? extends Body, Vector2D> thrusts, double dt) {
         this.integrator.stepAll(bodies, thrusts, dt);
     }

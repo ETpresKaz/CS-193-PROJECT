@@ -17,6 +17,8 @@ public class Spacecraft extends Body {
     private double burnDeltaV = 0.0;
     // fraction of full thrust, 0 to 1 (the autopilot uses it to finish a burn exactly)
     private double throttle = 1.0;
+    // the body burns are measured against, if not the one the ship is orbiting
+    private CelestialBody burnReference;
 
     public Spacecraft(String name, double mass, Vector2D position, Vector2D velocity) {
         super(name, mass, position, velocity);
@@ -72,6 +74,14 @@ public class Spacecraft extends Body {
         burnDeltaV += deltaV;
     }
 
+    /**
+     * Zeroes the delta-v counters, for a ship starting a fresh flight.
+     */
+    public void resetDeltaV() {
+        totalDeltaV = 0.0;
+        burnDeltaV = 0.0;
+    }
+
     public double getTotalDeltaV() {
         return totalDeltaV;
     }
@@ -117,6 +127,21 @@ public class Spacecraft extends Body {
 
     public double getThrottle() {
         return throttle;
+    }
+
+    /**
+     * @return the body burns are measured against instead of the one being orbited, or null
+     */
+    public CelestialBody getBurnReference() {
+        return burnReference;
+    }
+
+    /**
+     * Measures prograde/retrograde/radial against this body instead of the one being
+     * orbited (used to start slowing down for a small moon before reaching it), or null to undo.
+     */
+    public void setBurnReference(CelestialBody burnReference) {
+        this.burnReference = burnReference;
     }
 
     public void setThrottle(double throttle) {

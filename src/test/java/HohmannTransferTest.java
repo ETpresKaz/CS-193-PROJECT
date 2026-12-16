@@ -60,7 +60,7 @@ public class HohmannTransferTest {
     @Test
     public void fromCurrentOrbitTest() {
         Simulation simulation = Scenarios.lowOrbit(0.1);
-        HohmannTransfer transfer = HohmannTransfer.fromCurrentOrbit(simulation.getShip(), simulation.getEarth(), GEO);
+        HohmannTransfer transfer = HohmannTransfer.fromCurrentOrbit(simulation.getShip(), simulation.getBody("Earth"), GEO);
         assertEquals(LEO, transfer.getStartRadius(), 1e-6);
         assertEquals(2399.4, transfer.getDepartureDeltaV(), 0.1);
     }
@@ -70,11 +70,11 @@ public class HohmannTransferTest {
         // apply both burns instantly in the real simulator and check the ship ends up circular at the target
         Simulation simulation = Scenarios.lowOrbit(1.0);
         Spacecraft ship = simulation.getShip();
-        CelestialBody earth = simulation.getEarth();
+        CelestialBody earth = simulation.getBody("Earth");
         double target = Constants.EARTH_RADIUS + 10_000_000;
         HohmannTransfer transfer = HohmannTransfer.fromCurrentOrbit(ship, earth, target);
 
-        burnPrograde(ship, earth, transfer.departureDeltaVFrom(ship.getVelocity().magnitude()));
+        burnPrograde(ship, earth, transfer.departureDeltaVFrom(ship.getVelocity().subtract(earth.getVelocity()).magnitude()));
         OrbitalElements transferOrbit = OrbitalElements.of(ship, earth);
         assertEquals(target, transferOrbit.getApoapsis(), 1.0);
 

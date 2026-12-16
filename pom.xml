@@ -33,6 +33,13 @@
             <version>25</version>
         </dependency>
 
+        <!-- Gson: reads the solar system data file -->
+        <dependency>
+            <groupId>com.google.code.gson</groupId>
+            <artifactId>gson</artifactId>
+            <version>2.13.2</version>
+        </dependency>
+
         <!-- JUnit 5 Testing -->
         <dependency>
             <groupId>org.junit.jupiter</groupId>

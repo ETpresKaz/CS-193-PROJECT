@@ -79,7 +79,7 @@ public class OrbitalElementsTest {
     public void apsesMatchSimulationTest() {
         // fly the elliptical scenario for one orbit and check the real closest and farthest points
         Simulation simulation = Scenarios.ellipticalOrbit(1.0);
-        CelestialBody earth = simulation.getEarth();
+        CelestialBody earth = simulation.getBody("Earth");
         OrbitalElements predicted = OrbitalElements.of(simulation.getShip(), earth);
         double min = Double.POSITIVE_INFINITY;
         double max = 0;
@@ -97,12 +97,12 @@ public class OrbitalElementsTest {
     @Test
     public void elementsStayConstantWhileCoastingTest() {
         Simulation simulation = Scenarios.ellipticalOrbit(1.0);
-        OrbitalElements before = OrbitalElements.of(simulation.getShip(), simulation.getEarth());
+        OrbitalElements before = OrbitalElements.of(simulation.getShip(), simulation.getBody("Earth"));
         simulation.start();
         for (int i = 0; i < 3000; i++) {
             simulation.update();
         }
-        OrbitalElements after = OrbitalElements.of(simulation.getShip(), simulation.getEarth());
+        OrbitalElements after = OrbitalElements.of(simulation.getShip(), simulation.getBody("Earth"));
         assertEquals(before.getSemiMajorAxis(), after.getSemiMajorAxis(), 10);
         assertEquals(before.getEccentricity(), after.getEccentricity(), 1e-5);
     }
@@ -111,19 +111,19 @@ public class OrbitalElementsTest {
     public void timeToPeriapsisOnEllipseTest() {
         // the elliptical scenario starts at periapsis, so the next one is a full lap away
         Simulation simulation = Scenarios.ellipticalOrbit(1.0);
-        OrbitalElements start = OrbitalElements.of(simulation.getShip(), simulation.getEarth());
+        OrbitalElements start = OrbitalElements.of(simulation.getShip(), simulation.getBody("Earth"));
         assertEquals(start.getPeriod(), start.getTimeToPeriapsis(), 1.0);
         simulation.start();
         for (int i = 0; i < 3000; i++) {
             simulation.update();
         }
-        OrbitalElements later = OrbitalElements.of(simulation.getShip(), simulation.getEarth());
+        OrbitalElements later = OrbitalElements.of(simulation.getShip(), simulation.getBody("Earth"));
         assertEquals(start.getPeriod() - 3000, later.getTimeToPeriapsis(), 2.0);
         // past apoapsis, heading back in: still counts down correctly
         for (int i = 0; i < (int) (start.getPeriod() / 2); i++) {
             simulation.update();
         }
-        OrbitalElements returning = OrbitalElements.of(simulation.getShip(), simulation.getEarth());
+        OrbitalElements returning = OrbitalElements.of(simulation.getShip(), simulation.getBody("Earth"));
         assertEquals(start.getPeriod() - 3000 - (int) (start.getPeriod() / 2), returning.getTimeToPeriapsis(), 2.0);
     }
 

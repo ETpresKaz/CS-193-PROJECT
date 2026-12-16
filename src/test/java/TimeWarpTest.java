@@ -19,15 +19,19 @@ public class TimeWarpTest {
     @Test
     public void stepGrowsAboveThresholdTest() {
         assertEquals(2 * TimeWarp.BASE_TIME_STEP, TimeWarp.timeStepFor(2 * TimeWarp.FULL_PRECISION_WARP), 1e-12);
-        assertEquals(16 * TimeWarp.BASE_TIME_STEP, TimeWarp.timeStepFor(TimeWarp.MAX_WARP), 1e-12);
+        assertEquals(16 * TimeWarp.BASE_TIME_STEP, TimeWarp.timeStepFor(16 * TimeWarp.FULL_PRECISION_WARP), 1e-12);
+        // capped, so the fastest moons still get enough steps an orbit
+        assertEquals(TimeWarp.MAX_TIME_STEP, TimeWarp.timeStepFor(TimeWarp.MAX_WARP), 1e-12);
     }
 
     @Test
     public void stepsPerSecondStayBoundedTest() {
         // simulated seconds per real second / step size = physics steps per real second
         double atThreshold = TimeWarp.FULL_PRECISION_WARP / TimeWarp.timeStepFor(TimeWarp.FULL_PRECISION_WARP);
-        double atMax = TimeWarp.MAX_WARP / TimeWarp.timeStepFor(TimeWarp.MAX_WARP);
-        assertEquals(atThreshold, atMax, 1e-6);
+        double belowCap = 1024 * TimeWarp.FULL_PRECISION_WARP;
+        assertEquals(atThreshold, belowCap / TimeWarp.timeStepFor(belowCap), 1e-6);
+        // past the cap the step count grows, but stays manageable (about 110,000 a second)
+        assertTrue(TimeWarp.MAX_WARP / TimeWarp.timeStepFor(TimeWarp.MAX_WARP) < 120_000);
     }
 
     @Test

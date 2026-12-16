@@ -13,11 +13,16 @@ import java.util.List;
 public class Renderer {
     private static final double DEFAULT_VIEW_RADII = 4.0;
     private static final double SHIP_SIZE = 10.0;
+    // bodies never shrink below this on screen, so far-away planets stay visible
+    private static final double MIN_BODY_PIXELS = 1.5;
     private static final Color BACKGROUND_COLOR = Color.BLACK;
     private static final Color PLANET_COLOR = Color.DODGERBLUE;
     private static final Color MOON_COLOR = Color.LIGHTGRAY;
     private static final Color SHIP_COLOR = Color.WHITE;
+    private static final Color OTHER_SHIP_COLOR = Color.rgb(120, 200, 255);
+    private static final Color WRECK_COLOR = Color.ORANGERED;
     private static final Color SHIP_TRAIL_COLOR = Color.rgb(255, 255, 255, 0.45);
+    private static final Color OTHER_SHIP_TRAIL_COLOR = Color.rgb(120, 200, 255, 0.3);
     private static final Color PREDICTION_COLOR = Color.rgb(255, 170, 60, 0.85);
     private static final Color BODY_TRAIL_COLOR = Color.rgb(200, 200, 200, 0.3);
     private final Canvas canvas;
@@ -47,29 +52,54 @@ public class Renderer {
         this.camera = camera;
     }
 
+    /**
+     * Draws every body and every ship, with no prediction.
+     */
     public void render(Simulation simulation) {
-        render(simulation, null);
+        if (simulation == null) {
+            throw new IllegalArgumentException("Simulation cannot be null");
+        }
+        render(simulation, null, simulation.getShip(), simulation.getShips());
     }
 
     /**
      * @param prediction predicted coasting path to draw dashed, or null for none
+     * @param selectedShip the focused ship, drawn brighter than the others, or null
+     * @param visibleShips the ships to draw (with their trails); the rest are hidden
      */
-    public void render(Simulation simulation, TrajectoryPredictor.Prediction prediction) {
-        if (simulation == null) {
-            throw new IllegalArgumentException("Simulation cannot be null");
+    public void render(Simulation simulation, TrajectoryPredictor.Prediction prediction, Spacecraft selectedShip,
+            List<Spacecraft> visibleShips) {
+        if (simulation == null || visibleShips == null) {
+            throw new IllegalArgumentException("Simulation and visible ships cannot be null");
         }
         clear();
-        drawTrails(simulation);
+        drawTrails(simulation, selectedShip, visibleShips);
         if (prediction != null) {
             drawPrediction(prediction);
         }
-        // the first body is the primary planet, the rest are drawn as moons
-        boolean first = true;
+        // each body's color comes from the world file; without one, the top body is
+        // drawn as a planet and everything orbiting it as a moon
         for (CelestialBody body : simulation.getCelestialBodies()) {
-            drawBody(body, first ? PLANET_COLOR : MOON_COLOR);
-            first = false;
+            Color fallback = simulation.getParent(body) == null ? PLANET_COLOR : MOON_COLOR;
+            drawBody(body, body.getColor() == null ? fallback : Color.web(body.getColor()));
         }
-        drawSpacecraft(simulation.getShip());
+        for (Spacecraft ship : visibleShips) {
+            if (ship != selectedShip) {
+                drawShip(simulation, ship, OTHER_SHIP_COLOR);
+            }
+        }
+        if (selectedShip != null && visibleShips.contains(selectedShip)) {
+            // selected ship last, so it is on top
+            drawShip(simulation, selectedShip, SHIP_COLOR);
+        }
+    }
+
+    private void drawShip(Simulation simulation, Spacecraft ship, Color color) {
+        if (simulation.hasCrashed(ship)) {
+            drawWreck(ship);
+        } else {
+            drawSpacecraft(ship, color);
+        }
     }
 
     private void clear() {
@@ -77,16 +107,21 @@ public class Renderer {
         gc.fillRect(0, 0, canvas.getWidth(), canvas.getHeight());
     }
 
-    private void drawTrails(Simulation simulation) {
-        Vector2D primaryPosition = simulation.getEarth().getPosition();
+    private void drawTrails(Simulation simulation, Spacecraft selectedShip, List<Spacecraft> visibleShips) {
         for (CelestialBody body : simulation.getCelestialBodies()) {
             Trail trail = simulation.getBodyTrail(body);
             if (trail != null) {
-                drawTrail(trail, primaryPosition, body.getPosition(), BODY_TRAIL_COLOR);
+                // body trails are offsets from the parent the body orbits
+                drawTrail(trail, simulation.getParent(body).getPosition(), body.getPosition(), BODY_TRAIL_COLOR);
             }
         }
-        drawTrail(simulation.getShipTrail(), simulation.getReferenceBody().getPosition(),
-                simulation.getShip().getPosition(), SHIP_TRAIL_COLOR);
+        for (Spacecraft ship : visibleShips) {
+            if (simulation.hasCrashed(ship)) {
+                continue;
+            }
+            drawTrail(simulation.getShipTrail(ship), simulation.getReferenceBody(ship).getPosition(),
+                    ship.getPosition(), ship == selectedShip ? SHIP_TRAIL_COLOR : OTHER_SHIP_TRAIL_COLOR);
+        }
     }
 
     /**
@@ -135,12 +170,22 @@ public class Renderer {
     private void drawBody(CelestialBody body, Color color) {
         double centerX = camera.worldToScreenX(body.getPosition().getX());
         double centerY = camera.worldToScreenY(body.getPosition().getY());
-        double radius = body.getRadius() * camera.getScale();
+        double radius = Math.max(MIN_BODY_PIXELS, body.getRadius() * camera.getScale());
         gc.setFill(color);
         gc.fillOval(centerX - radius, centerY - radius, radius * 2, radius * 2);
     }
 
-    private void drawSpacecraft(Spacecraft ship) {
+    private void drawWreck(Spacecraft ship) {
+        double x = camera.worldToScreenX(ship.getPosition().getX());
+        double y = camera.worldToScreenY(ship.getPosition().getY());
+        double half = SHIP_SIZE * 0.5;
+        gc.setStroke(WRECK_COLOR);
+        gc.setLineWidth(2.0);
+        gc.strokeLine(x - half, y - half, x + half, y + half);
+        gc.strokeLine(x - half, y + half, x + half, y - half);
+    }
+
+    private void drawSpacecraft(Spacecraft ship, Color color) {
         double centerX = camera.worldToScreenX(ship.getPosition().getX());
         double centerY = camera.worldToScreenY(ship.getPosition().getY());
         // y is flipped on screen
@@ -159,7 +204,7 @@ public class Renderer {
             xPoints[i] = centerX + local[i][0] * cos - local[i][1] * sin;
             yPoints[i] = centerY + local[i][0] * sin + local[i][1] * cos;
         }
-        gc.setFill(SHIP_COLOR);
+        gc.setFill(color);
         gc.fillPolygon(xPoints, yPoints, 3);
     }
 
