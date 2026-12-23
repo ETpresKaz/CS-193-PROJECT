@@ -14,7 +14,7 @@ public class Gravity {
         // Prevent instantiation
     }
 
-    public static Vector2D calculateAcceleration(Body source, Body target) {
+    public static Vector3D calculateAcceleration(Body source, Body target) {
         if (source == null) {
             throw new IllegalArgumentException("Source body cannot be null");
         }
@@ -22,8 +22,8 @@ public class Gravity {
             throw new IllegalArgumentException("Target body cannot be null");
         }
 
-        Vector2D planetPosition = source.getPosition();
-        Vector2D objectPosition = target.getPosition();
+        Vector3D planetPosition = source.getPosition();
+        Vector3D objectPosition = target.getPosition();
         double dx = planetPosition.getX() - objectPosition.getX();
         double dy = planetPosition.getY() - objectPosition.getY();
         double distanceSquared = dx * dx + dy * dy;
@@ -36,21 +36,21 @@ public class Gravity {
         double ax = scale * dx;
         double ay = scale * dy;
 
-        return new Vector2D(ax, ay);
+        return new Vector3D(ax, ay);
     }
 
     /**
      * Sums the gravitational pull on target from every other body in the list.
      * The target itself is skipped if it appears in the list.
      */
-    public static Vector2D totalAcceleration(Body target, List<? extends Body> bodies) {
+    public static Vector3D totalAcceleration(Body target, List<? extends Body> bodies) {
         if (target == null) {
             throw new IllegalArgumentException("Target body cannot be null");
         }
         if (bodies == null) {
             throw new IllegalArgumentException("Body list cannot be null");
         }
-        Vector2D total = new Vector2D(0, 0);
+        Vector3D total = new Vector3D(0, 0);
         for (Body source : bodies) {
             if (source == null) {
                 throw new IllegalArgumentException("Body list cannot contain null");

@@ -34,7 +34,7 @@ public class CameraTest {
     @Test
     public void testCenterMapsToViewportCenter() {
         Camera camera = new Camera(2.0, 200, 100);
-        camera.setCenter(new Vector2D(500, -300));
+        camera.setCenter(new Vector3D(500, -300));
         assertEquals(100.0, camera.worldToScreenX(500), EPSILON);
         assertEquals(50.0, camera.worldToScreenY(-300), EPSILON);
         assertEquals(80.0, camera.worldToScreenX(490), EPSILON);
@@ -102,11 +102,11 @@ public class CameraTest {
     public void isOnScreenTest() {
         Camera camera = new Camera(1.0, 800, 600);
         // the center is the middle of the screen
-        assertTrue(camera.isOnScreen(new Vector2D(0, 0), 0));
-        assertTrue(camera.isOnScreen(new Vector2D(399, 299), 0));
-        assertFalse(camera.isOnScreen(new Vector2D(410, 0), 0));
-        assertTrue(camera.isOnScreen(new Vector2D(410, 0), 20));
-        camera.setCenter(new Vector2D(1000, 0));
-        assertFalse(camera.isOnScreen(new Vector2D(0, 0), 0));
+        assertTrue(camera.isOnScreen(new Vector3D(0, 0), 0));
+        assertTrue(camera.isOnScreen(new Vector3D(399, 299), 0));
+        assertFalse(camera.isOnScreen(new Vector3D(410, 0), 0));
+        assertTrue(camera.isOnScreen(new Vector3D(410, 0), 20));
+        camera.setCenter(new Vector3D(1000, 0));
+        assertFalse(camera.isOnScreen(new Vector3D(0, 0), 0));
     }
 }

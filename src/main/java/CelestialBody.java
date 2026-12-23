@@ -15,14 +15,14 @@ public class CelestialBody extends Body {
     // display color as a web hex string such as "#2E7FD9", or null for the default
     private final String color;
 
-    public CelestialBody(String name, double mass, Vector2D position, Vector2D velocity, double radius) {
+    public CelestialBody(String name, double mass, Vector3D position, Vector3D velocity, double radius) {
         this(name, mass, position, velocity, radius, null);
     }
 
     /**
      * @param parent the body this one orbits, or null for the central body (or a body orbiting it)
      */
-    public CelestialBody(String name, double mass, Vector2D position, Vector2D velocity, double radius,
+    public CelestialBody(String name, double mass, Vector3D position, Vector3D velocity, double radius,
             CelestialBody parent) {
         this(name, mass, position, velocity, radius, parent, null);
     }
@@ -30,7 +30,7 @@ public class CelestialBody extends Body {
     /**
      * @param color display color as a hex string such as "#2E7FD9", or null for the default
      */
-    public CelestialBody(String name, double mass, Vector2D position, Vector2D velocity, double radius,
+    public CelestialBody(String name, double mass, Vector3D position, Vector3D velocity, double radius,
             CelestialBody parent, String color) {
         if (radius <= 0) {
             throw new IllegalArgumentException("Radius must be positive");
@@ -69,10 +69,10 @@ public class CelestialBody extends Body {
         if (distance <= 0) {
             throw new IllegalArgumentException("Distance must be positive");
         }
-        Vector2D direction = new Vector2D(Math.cos(angle), Math.sin(angle));
+        Vector3D direction = new Vector3D(Math.cos(angle), Math.sin(angle));
         double speed = Math.sqrt(Constants.GRAVITATIONAL_CONSTANT * (parent.getMass() + mass) / distance);
-        Vector2D position = parent.getPosition().add(direction.scale(distance));
-        Vector2D velocity = parent.getVelocity().add(direction.rotate(Math.PI / 2).scale(speed));
+        Vector3D position = parent.getPosition().add(direction.scale(distance));
+        Vector3D velocity = parent.getVelocity().add(direction.rotateAboutZ(Math.PI / 2).scale(speed));
         return new CelestialBody(name, mass, position, velocity, radius, parent);
     }
 

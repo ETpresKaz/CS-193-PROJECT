@@ -22,10 +22,10 @@ public class SimulationTest {
 
     @BeforeEach
     public void setUp() {
-        earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector2D(0, 0), new Vector2D(0, 0),
+        earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector3D(0, 0), new Vector3D(0, 0),
                 Constants.EARTH_RADIUS);
         double orbitalVelocity = Math.sqrt(G * Constants.EARTH_MASS / ORBIT_RADIUS);
-        ship = new Spacecraft("Ship", 1000, new Vector2D(ORBIT_RADIUS, 0), new Vector2D(0, orbitalVelocity));
+        ship = new Spacecraft("Ship", 1000, new Vector3D(ORBIT_RADIUS, 0), new Vector3D(0, orbitalVelocity));
         simulation = new Simulation(earth, ship, TIME_STEP);
     }
 
@@ -79,8 +79,8 @@ public class SimulationTest {
 
     @Test
     public void updateWhilePausedDoesNothingTest() {
-        Vector2D position = ship.getPosition();
-        Vector2D velocity = ship.getVelocity();
+        Vector3D position = ship.getPosition();
+        Vector3D velocity = ship.getVelocity();
         simulation.update();
         assertEquals(0.0, simulation.getSimulationTime());
         assertSame(position, ship.getPosition());
@@ -89,7 +89,7 @@ public class SimulationTest {
 
     @Test
     public void updateWhileRunningMovesShipTest() {
-        Vector2D before = ship.getPosition();
+        Vector3D before = ship.getPosition();
         simulation.start();
         simulation.update();
         assertTrue(ship.getPosition().distanceTo(before) > 0, "Ship should have moved");
@@ -111,7 +111,7 @@ public class SimulationTest {
             simulation.update();
         }
         simulation.pause();
-        Vector2D pausedPosition = ship.getPosition();
+        Vector3D pausedPosition = ship.getPosition();
         for (int i = 0; i < 5; i++) {
             simulation.update();
         }
@@ -167,7 +167,7 @@ public class SimulationTest {
     public void sphereOfInfluenceOfMoonTest() {
         // the Moon's sphere of influence is about 66,000 km
         CelestialBody moon = new CelestialBody("Moon", Constants.MOON_MASS,
-                new Vector2D(0, Constants.MOON_ORBIT_RADIUS), new Vector2D(0, 0), Constants.MOON_RADIUS);
+                new Vector3D(0, Constants.MOON_ORBIT_RADIUS), new Vector3D(0, 0), Constants.MOON_RADIUS);
         assertEquals(6.6e7, Simulation.sphereOfInfluenceRadius(moon, earth), 1e6);
         assertThrows(IllegalArgumentException.class, () -> Simulation.sphereOfInfluenceRadius(null, earth));
     }
@@ -180,14 +180,14 @@ public class SimulationTest {
     @Test
     public void referenceBodySwitchesToMoonInsideSphereOfInfluenceTest() {
         CelestialBody moon = new CelestialBody("Moon", Constants.MOON_MASS,
-                new Vector2D(0, Constants.MOON_ORBIT_RADIUS), new Vector2D(0, 0), Constants.MOON_RADIUS);
+                new Vector3D(0, Constants.MOON_ORBIT_RADIUS), new Vector3D(0, 0), Constants.MOON_RADIUS);
         // ship 50,000 km below the Moon (inside its sphere of influence), falling toward it
-        Spacecraft nearMoon = new Spacecraft("Ship", 1000, new Vector2D(0, Constants.MOON_ORBIT_RADIUS - 5e7), new Vector2D(0, 0));
+        Spacecraft nearMoon = new Spacecraft("Ship", 1000, new Vector3D(0, Constants.MOON_ORBIT_RADIUS - 5e7), new Vector3D(0, 0));
         Simulation sim = new Simulation(java.util.List.of(earth, moon), nearMoon, TIME_STEP);
         assertSame(moon, sim.getReferenceBody());
 
         // ship 80,000 km below the Moon is outside, so it belongs to Earth
-        Spacecraft farFromMoon = new Spacecraft("Ship", 1000, new Vector2D(0, Constants.MOON_ORBIT_RADIUS - 8e7), new Vector2D(0, 0));
+        Spacecraft farFromMoon = new Spacecraft("Ship", 1000, new Vector3D(0, Constants.MOON_ORBIT_RADIUS - 8e7), new Vector3D(0, 0));
         Simulation sim2 = new Simulation(java.util.List.of(earth, moon), farFromMoon, TIME_STEP);
         assertSame(earth, sim2.getReferenceBody());
     }
@@ -195,11 +195,11 @@ public class SimulationTest {
     @Test
     public void crossingIntoSphereOfInfluenceClearsTrailTest() {
         CelestialBody moon = new CelestialBody("Moon", Constants.MOON_MASS,
-                new Vector2D(0, Constants.MOON_ORBIT_RADIUS), new Vector2D(0, 0), Constants.MOON_RADIUS);
+                new Vector3D(0, Constants.MOON_ORBIT_RADIUS), new Vector3D(0, 0), Constants.MOON_RADIUS);
         double soi = Simulation.sphereOfInfluenceRadius(moon, earth);
         // just outside the boundary, moving quickly toward the Moon
-        Spacecraft ship2 = new Spacecraft("Ship", 1000, new Vector2D(0, Constants.MOON_ORBIT_RADIUS - soi - 5_000),
-                new Vector2D(0, 2000));
+        Spacecraft ship2 = new Spacecraft("Ship", 1000, new Vector3D(0, Constants.MOON_ORBIT_RADIUS - soi - 5_000),
+                new Vector3D(0, 2000));
         Simulation sim = new Simulation(java.util.List.of(earth, moon), ship2, TIME_STEP);
         assertSame(earth, sim.getReferenceBody());
         sim.start();
@@ -213,7 +213,7 @@ public class SimulationTest {
     @Test
     public void crashStopsSimulationTest() {
         // ship 1 km above the surface, falling straight down at 1 km/s
-        Spacecraft falling = new Spacecraft("Ship", 1000, new Vector2D(Constants.EARTH_RADIUS + 1000, 0), new Vector2D(-1000, 0));
+        Spacecraft falling = new Spacecraft("Ship", 1000, new Vector3D(Constants.EARTH_RADIUS + 1000, 0), new Vector3D(-1000, 0));
         Simulation sim = new Simulation(earth, falling, TIME_STEP);
         assertFalse(sim.hasCrashed());
         sim.start();
@@ -269,7 +269,7 @@ public class SimulationTest {
     @Test
     public void multiBodyConstructorTest() {
         CelestialBody moon = new CelestialBody("Moon", Constants.MOON_MASS,
-                new Vector2D(0, Constants.MOON_ORBIT_RADIUS), new Vector2D(0, 0), Constants.MOON_RADIUS);
+                new Vector3D(0, Constants.MOON_ORBIT_RADIUS), new Vector3D(0, 0), Constants.MOON_RADIUS);
         Simulation twoBodies = new Simulation(java.util.List.of(earth, moon), ship, TIME_STEP);
         assertSame(earth, twoBodies.getCentralBody());
         assertEquals(2, twoBodies.getCelestialBodies().size());
@@ -287,10 +287,10 @@ public class SimulationTest {
     public void moonPullsShipTest() {
         // a ship sitting still between Earth and a nearby Moon is pulled less toward Earth than without the Moon
         CelestialBody moon = new CelestialBody("Moon", Constants.MOON_MASS,
-                new Vector2D(2 * ORBIT_RADIUS, 0), new Vector2D(0, 0), Constants.MOON_RADIUS);
-        Spacecraft withMoon = new Spacecraft("A", 1000, new Vector2D(ORBIT_RADIUS, 0), new Vector2D(0, 0));
-        Spacecraft withoutMoon = new Spacecraft("B", 1000, new Vector2D(ORBIT_RADIUS, 0), new Vector2D(0, 0));
-        CelestialBody earth2 = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector2D(0, 0), new Vector2D(0, 0),
+                new Vector3D(2 * ORBIT_RADIUS, 0), new Vector3D(0, 0), Constants.MOON_RADIUS);
+        Spacecraft withMoon = new Spacecraft("A", 1000, new Vector3D(ORBIT_RADIUS, 0), new Vector3D(0, 0));
+        Spacecraft withoutMoon = new Spacecraft("B", 1000, new Vector3D(ORBIT_RADIUS, 0), new Vector3D(0, 0));
+        CelestialBody earth2 = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector3D(0, 0), new Vector3D(0, 0),
                 Constants.EARTH_RADIUS);
         Simulation a = new Simulation(java.util.List.of(earth, moon), withMoon, TIME_STEP);
         Simulation b = new Simulation(earth2, withoutMoon, TIME_STEP);
@@ -319,7 +319,7 @@ public class SimulationTest {
     @Test
     public void bodyWithoutParentOrbitsCentralBodyTest() {
         CelestialBody moon = new CelestialBody("Moon", Constants.MOON_MASS,
-                new Vector2D(0, Constants.MOON_ORBIT_RADIUS), new Vector2D(0, 0), Constants.MOON_RADIUS);
+                new Vector3D(0, Constants.MOON_ORBIT_RADIUS), new Vector3D(0, 0), Constants.MOON_RADIUS);
         Simulation sim = new Simulation(java.util.List.of(earth, moon), ship, TIME_STEP);
         assertSame(earth, sim.getParent(moon));
         assertNull(sim.getParent(earth));
@@ -353,7 +353,7 @@ public class SimulationTest {
      * hierarchy works below the first level.
      */
     private static Simulation nestedSystem(Spacecraft ship) {
-        CelestialBody home = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector2D(0, 0), new Vector2D(0, 0),
+        CelestialBody home = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector3D(0, 0), new Vector3D(0, 0),
                 Constants.EARTH_RADIUS);
         CelestialBody moon = CelestialBody.inCircularOrbit("Moon", Constants.MOON_MASS, Constants.MOON_RADIUS,
                 home, Constants.MOON_ORBIT_RADIUS, Math.PI / 2);
@@ -367,7 +367,7 @@ public class SimulationTest {
     @Test
     public void nestedSpheresOfInfluenceTest() {
         // 1,000 km above the far planet's moon: inside both its SOI and the planet's
-        Spacecraft nearPlanetMoon = new Spacecraft("Ship", 1000, new Vector2D(5e9 + 2e7 + 1.5e6, 0), new Vector2D(0, 0));
+        Spacecraft nearPlanetMoon = new Spacecraft("Ship", 1000, new Vector3D(5e9 + 2e7 + 1.5e6, 0), new Vector3D(0, 0));
         Simulation sim = nestedSystem(nearPlanetMoon);
         CelestialBody planet = sim.getBody("Planet");
         CelestialBody planetMoon = sim.getBody("Planet Moon");
@@ -378,14 +378,14 @@ public class SimulationTest {
         assertEquals(Simulation.sphereOfInfluenceRadius(planetMoon, planet), sim.sphereOfInfluenceRadius(planetMoon));
 
         // 1,000,000 km from the far planet: only inside the planet's SOI
-        Spacecraft nearPlanet = new Spacecraft("Ship", 1000, new Vector2D(5e9 - 1e8, 0), new Vector2D(0, 0));
+        Spacecraft nearPlanet = new Spacecraft("Ship", 1000, new Vector3D(5e9 - 1e8, 0), new Vector3D(0, 0));
         Simulation sim2 = nestedSystem(nearPlanet);
         assertSame(sim2.getBody("Planet"), sim2.getReferenceBody());
     }
 
     @Test
     public void nestedMoonKeepsOrbitingItsPlanetTest() {
-        Spacecraft farAway = new Spacecraft("Ship", 1000, new Vector2D(-5e9, 0), new Vector2D(0, 0));
+        Spacecraft farAway = new Spacecraft("Ship", 1000, new Vector3D(-5e9, 0), new Vector3D(0, 0));
         Simulation sim = nestedSystem(farAway);
         CelestialBody planet = sim.getBody("Planet");
         CelestialBody planetMoon = sim.getBody("Planet Moon");
@@ -400,14 +400,14 @@ public class SimulationTest {
 
     @Test
     public void invalidHierarchyTest() {
-        CelestialBody outsider = new CelestialBody("Outsider", 1e20, new Vector2D(1e9, 0), new Vector2D(0, 0), 1e5);
-        CelestialBody orphan = new CelestialBody("Orphan", 1e18, new Vector2D(1e9, 1e7), new Vector2D(0, 0), 1e4, outsider);
+        CelestialBody outsider = new CelestialBody("Outsider", 1e20, new Vector3D(1e9, 0), new Vector3D(0, 0), 1e5);
+        CelestialBody orphan = new CelestialBody("Orphan", 1e18, new Vector3D(1e9, 1e7), new Vector3D(0, 0), 1e4, outsider);
         // parent missing from the list
         assertThrows(IllegalArgumentException.class, () -> new Simulation(java.util.List.of(earth, orphan), ship, 1.0));
         // central body with a parent
         assertThrows(IllegalArgumentException.class, () -> new Simulation(java.util.List.of(orphan, outsider), ship, 1.0));
         // duplicate names and duplicate bodies
-        CelestialBody earthTwin = new CelestialBody("Earth", 1e20, new Vector2D(1e9, 0), new Vector2D(0, 0), 1e5);
+        CelestialBody earthTwin = new CelestialBody("Earth", 1e20, new Vector3D(1e9, 0), new Vector3D(0, 0), 1e5);
         assertThrows(IllegalArgumentException.class, () -> new Simulation(java.util.List.of(earth, earthTwin), ship, 1.0));
         assertThrows(IllegalArgumentException.class, () -> new Simulation(java.util.List.of(earth, outsider, outsider), ship, 1.0));
         assertThrows(IllegalArgumentException.class, () -> simulation.getParent(outsider));
@@ -456,7 +456,7 @@ public class SimulationTest {
 
     @Test
     public void oneShipCrashingLeavesOthersFlyingTest() {
-        Spacecraft falling = new Spacecraft("Falling", 1000, new Vector2D(Constants.EARTH_RADIUS + 1000, 0), new Vector2D(-1000, 0));
+        Spacecraft falling = new Spacecraft("Falling", 1000, new Vector3D(Constants.EARTH_RADIUS + 1000, 0), new Vector3D(-1000, 0));
         Spacecraft orbiting = lowOrbitShip("Orbiting", Math.PI);
         Simulation sim = new Simulation(java.util.List.of(earth), java.util.List.of(falling, orbiting), TIME_STEP);
         sim.start();
@@ -468,7 +468,7 @@ public class SimulationTest {
         assertTrue(sim.isRunning(), "Other ships keep flying");
         // the wreck rests on the surface and stays there
         assertEquals(Constants.EARTH_RADIUS, falling.getPosition().distanceTo(earth.getPosition()), 1e-6);
-        Vector2D orbitingBefore = orbiting.getPosition();
+        Vector3D orbitingBefore = orbiting.getPosition();
         for (int i = 0; i < 10; i++) {
             sim.update();
         }
@@ -490,7 +490,7 @@ public class SimulationTest {
             sim.update();
         }
         assertSame(moon, sim.getCrashedInto(lunarShip));
-        Vector2D offset = lunarShip.getPosition().subtract(moon.getPosition());
+        Vector3D offset = lunarShip.getPosition().subtract(moon.getPosition());
         for (int i = 0; i < 10_000; i++) {
             sim.update();
         }
@@ -534,14 +534,14 @@ public class SimulationTest {
 
     @Test
     public void relaunchClearsCrashTest() {
-        Spacecraft falling = new Spacecraft("Falling", 1000, new Vector2D(Constants.EARTH_RADIUS + 1000, 0), new Vector2D(-1000, 0));
+        Spacecraft falling = new Spacecraft("Falling", 1000, new Vector3D(Constants.EARTH_RADIUS + 1000, 0), new Vector3D(-1000, 0));
         Simulation sim = new Simulation(earth, falling, TIME_STEP);
         sim.start();
         sim.update();
         assertTrue(sim.hasCrashed(falling));
         assertFalse(sim.isRunning());
-        Vector2D position = new Vector2D(ORBIT_RADIUS, 0);
-        Vector2D velocity = new Vector2D(0, Math.sqrt(G * Constants.EARTH_MASS / ORBIT_RADIUS));
+        Vector3D position = new Vector3D(ORBIT_RADIUS, 0);
+        Vector3D velocity = new Vector3D(0, Math.sqrt(G * Constants.EARTH_MASS / ORBIT_RADIUS));
         sim.relaunch(falling, position, velocity);
         assertFalse(sim.hasCrashed(falling));
         assertNull(sim.getCrashedInto(falling));
@@ -575,8 +575,8 @@ public class SimulationTest {
     @Test
     public void crashInsideALongStepTest() {
         // falling straight down at 8 km/s from 100 km: it hits after about 12 s of a 300 s step
-        Spacecraft falling = new Spacecraft("Falling", 1000, new Vector2D(Constants.EARTH_RADIUS + 100_000, 0),
-                new Vector2D(-8_000, 0));
+        Spacecraft falling = new Spacecraft("Falling", 1000, new Vector3D(Constants.EARTH_RADIUS + 100_000, 0),
+                new Vector3D(-8_000, 0));
         Simulation sim = new Simulation(earth, falling, 300);
         sim.start();
         sim.update();

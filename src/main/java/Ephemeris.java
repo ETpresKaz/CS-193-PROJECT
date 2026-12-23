@@ -281,18 +281,18 @@ public final class Ephemeris {
     /**
      * @return one entry's position at a simulation time
      */
-    public Vector2D positionAt(int index, double time) {
+    public Vector3D positionAt(int index, double time) {
         double[] out = new double[bodies.size() * 4];
         stateAt(time, out);
-        return new Vector2D(out[index * 4], out[index * 4 + 1]);
+        return new Vector3D(out[index * 4], out[index * 4 + 1]);
     }
 
     /**
      * @return one entry's velocity at a simulation time
      */
-    public Vector2D velocityAt(int index, double time) {
+    public Vector3D velocityAt(int index, double time) {
         double[] out = new double[bodies.size() * 4];
         stateAt(time, out);
-        return new Vector2D(out[index * 4 + 2], out[index * 4 + 3]);
+        return new Vector3D(out[index * 4 + 2], out[index * 4 + 3]);
     }
 }

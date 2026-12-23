@@ -114,13 +114,13 @@ public final class InterplanetaryTransfer {
     private static Window solveWindow(Simulation simulation, CelestialBody from, CelestialBody target) {
         CelestialBody sun = simulation.getParent(from);
         double mu = Constants.GRAVITATIONAL_CONSTANT * sun.getMass();
-        Vector2D fromR = from.getPosition().subtract(sun.getPosition());
-        Vector2D fromV = from.getVelocity().subtract(sun.getVelocity());
-        Vector2D targetR = target.getPosition().subtract(sun.getPosition());
-        Vector2D targetV = target.getVelocity().subtract(sun.getVelocity());
-        double sense = fromR.cross(fromV) >= 0 ? 1.0 : -1.0;
-        double fromRate = sense * fromR.cross(fromV) / fromR.magnitudeSquared();
-        double targetRate = sense * targetR.cross(targetV) / targetR.magnitudeSquared();
+        Vector3D fromR = from.getPosition().subtract(sun.getPosition());
+        Vector3D fromV = from.getVelocity().subtract(sun.getVelocity());
+        Vector3D targetR = target.getPosition().subtract(sun.getPosition());
+        Vector3D targetV = target.getVelocity().subtract(sun.getVelocity());
+        double sense = fromR.crossZ(fromV) >= 0 ? 1.0 : -1.0;
+        double fromRate = sense * fromR.crossZ(fromV) / fromR.magnitudeSquared();
+        double targetRate = sense * targetR.crossZ(targetV) / targetR.magnitudeSquared();
         double closing = Math.abs(targetRate - fromRate);
         if (closing == 0) {
             return null;
@@ -341,7 +341,7 @@ public final class InterplanetaryTransfer {
      * @param startTime simulation time the position and velocity are for (inside the forecast)
      * @param duration seconds to look ahead
      */
-    public static Approach predictClosestApproach(Ephemeris ephemeris, int target, Vector2D position, Vector2D velocity,
+    public static Approach predictClosestApproach(Ephemeris ephemeris, int target, Vector3D position, Vector3D velocity,
             double startTime, double duration) {
         if (ephemeris == null || position == null || velocity == null) {
             throw new IllegalArgumentException("Ephemeris, position and velocity cannot be null");

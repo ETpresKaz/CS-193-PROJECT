@@ -10,11 +10,11 @@
 public class Body {
     private String name;
     private double mass;
-    private Vector2D position;
-    private Vector2D velocity;
-    private Vector2D acceleration;
+    private Vector3D position;
+    private Vector3D velocity;
+    private Vector3D acceleration;
 
-    public Body(String name, double mass, Vector2D position, Vector2D velocity) {
+    public Body(String name, double mass, Vector3D position, Vector3D velocity) {
         if (name == null || name.isEmpty()) {
             throw new IllegalArgumentException("Name cannot be null or empty");
         }
@@ -31,7 +31,7 @@ public class Body {
         this.mass = mass;
         this.position = position;
         this.velocity = velocity;
-        this.acceleration = new Vector2D(0, 0);
+        this.acceleration = new Vector3D(0, 0);
     }
 
     public Body(String name, double mass) {
@@ -43,9 +43,9 @@ public class Body {
         }
         this.name = name;
         this.mass = mass;
-        this.position = new Vector2D(0, 0);
-        this.velocity = new Vector2D(0, 0);
-        this.acceleration = new Vector2D(0, 0);
+        this.position = new Vector3D(0, 0);
+        this.velocity = new Vector3D(0, 0);
+        this.acceleration = new Vector3D(0, 0);
     }
 
     public String getName() {
@@ -56,33 +56,33 @@ public class Body {
         return this.mass;
     }
 
-    public Vector2D getPosition() {
+    public Vector3D getPosition() {
         return this.position;
     }
 
-    public Vector2D getVelocity() {
+    public Vector3D getVelocity() {
         return this.velocity;
     }
 
-    public Vector2D getAcceleration() {
+    public Vector3D getAcceleration() {
         return this.acceleration;
     }
 
-    public void setPosition(Vector2D position) {
+    public void setPosition(Vector3D position) {
         if (position == null) {
             throw new IllegalArgumentException("Position cannot be null");
         }
         this.position = position;
     }
 
-    public void setVelocity(Vector2D velocity) {
+    public void setVelocity(Vector3D velocity) {
         if (velocity == null) {
             throw new IllegalArgumentException("Velocity cannot be null");
         }
         this.velocity = velocity;
     }
 
-    public void setAcceleration(Vector2D acceleration) {
+    public void setAcceleration(Vector3D acceleration) {
         if (acceleration == null) {
             throw new IllegalArgumentException("Acceleration cannot be null");
         }

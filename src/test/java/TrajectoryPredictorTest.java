@@ -13,8 +13,8 @@ public class TrajectoryPredictorTest {
     @Test
     public void doesNotChangeRealSimulationTest() {
         Simulation simulation = Scenarios.earthMoon(1.0);
-        Vector2D shipPosition = simulation.getShip().getPosition();
-        Vector2D moonPosition = simulation.getBody("Moon").getPosition();
+        Vector3D shipPosition = simulation.getShip().getPosition();
+        Vector3D moonPosition = simulation.getBody("Moon").getPosition();
         TrajectoryPredictor.predict(simulation, 86400);
         assertSame(shipPosition, simulation.getShip().getPosition());
         assertSame(moonPosition, simulation.getBody("Moon").getPosition());
@@ -29,7 +29,7 @@ public class TrajectoryPredictorTest {
         TrajectoryPredictor.Prediction prediction = TrajectoryPredictor.predict(simulation, period);
         assertSame(simulation.getBody("Earth"), prediction.getReferenceBody());
         assertTrue(prediction.getPath().size() > 100);
-        for (Vector2D point : prediction.getPath()) {
+        for (Vector3D point : prediction.getPath()) {
             assertEquals(r, point.magnitude(), 0.001 * r);
         }
         assertNull(prediction.getCrashBody());
@@ -57,12 +57,12 @@ public class TrajectoryPredictorTest {
         // a coasting ship should go where the prediction said
         Simulation simulation = Scenarios.highOrbit(1.0);
         TrajectoryPredictor.Prediction prediction = TrajectoryPredictor.predict(simulation, 3600);
-        Vector2D predictedEnd = prediction.getPath().get(prediction.getPath().size() - 1);
+        Vector3D predictedEnd = prediction.getPath().get(prediction.getPath().size() - 1);
         simulation.start();
         double bestMatch = Double.POSITIVE_INFINITY;
         for (int i = 0; i < 3600; i++) {
             simulation.update();
-            Vector2D actual = simulation.getShip().getPosition().subtract(simulation.getBody("Earth").getPosition());
+            Vector3D actual = simulation.getShip().getPosition().subtract(simulation.getBody("Earth").getPosition());
             bestMatch = Math.min(bestMatch, actual.distanceTo(predictedEnd));
         }
         // the predicted path's last point lies on the real path (within 1 km)
@@ -72,8 +72,8 @@ public class TrajectoryPredictorTest {
     @Test
     public void predictsCrashTest() {
         // stationary 1,000 km up: it falls straight down
-        CelestialBody earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector2D(0, 0), new Vector2D(0, 0), Constants.EARTH_RADIUS);
-        Spacecraft ship = new Spacecraft("Ship", 1000, new Vector2D(Constants.EARTH_RADIUS + 1_000_000, 0), new Vector2D(0, 0));
+        CelestialBody earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector3D(0, 0), new Vector3D(0, 0), Constants.EARTH_RADIUS);
+        Spacecraft ship = new Spacecraft("Ship", 1000, new Vector3D(Constants.EARTH_RADIUS + 1_000_000, 0), new Vector3D(0, 0));
         Simulation simulation = new Simulation(earth, ship, 1.0);
         TrajectoryPredictor.Prediction prediction = TrajectoryPredictor.predict(simulation, 3600);
         assertSame(earth, prediction.getCrashBody());
@@ -83,11 +83,11 @@ public class TrajectoryPredictorTest {
 
     @Test
     public void stepSizeAdaptsTest() {
-        CelestialBody earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector2D(0, 0), new Vector2D(0, 0), Constants.EARTH_RADIUS);
+        CelestialBody earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector3D(0, 0), new Vector3D(0, 0), Constants.EARTH_RADIUS);
         java.util.List<CelestialBody> bodies = java.util.List.of(earth);
-        Body far = new Body("Far", 1000, new Vector2D(1e10, 0), new Vector2D(0, 100));
-        Body close = new Body("Close", 1000, new Vector2D(Constants.EARTH_RADIUS + 1000, 0), new Vector2D(0, 1e6));
-        Body leo = new Body("Leo", 1000, new Vector2D(6.771e6, 0), new Vector2D(0, 7670));
+        Body far = new Body("Far", 1000, new Vector3D(1e10, 0), new Vector3D(0, 100));
+        Body close = new Body("Close", 1000, new Vector3D(Constants.EARTH_RADIUS + 1000, 0), new Vector3D(0, 1e6));
+        Body leo = new Body("Leo", 1000, new Vector3D(6.771e6, 0), new Vector3D(0, 7670));
         assertEquals(TrajectoryPredictor.MAX_STEP, TrajectoryPredictor.stepSize(far, bodies));
         assertEquals(TrajectoryPredictor.MIN_STEP, TrajectoryPredictor.stepSize(close, bodies));
         assertEquals(TrajectoryPredictor.STEP_FRACTION * 6.771e6 / 7670, TrajectoryPredictor.stepSize(leo, bodies), 1e-9);
@@ -101,7 +101,7 @@ public class TrajectoryPredictorTest {
         double r = Constants.EARTH_RADIUS + 400_000;
         assertEquals(r, a.getSignedClosestDistance(ccw.getBody("Earth")), 1_000);
         Simulation cw = Scenarios.lowOrbit(0.1);
-        Vector2D earthVelocity = cw.getBody("Earth").getVelocity();
+        Vector3D earthVelocity = cw.getBody("Earth").getVelocity();
         cw.getShip().setVelocity(earthVelocity.subtract(cw.getShip().getVelocity().subtract(earthVelocity)));
         TrajectoryPredictor.Prediction b = TrajectoryPredictor.predict(cw, 600);
         assertEquals(-r, b.getSignedClosestDistance(cw.getBody("Earth")), 1_000);
@@ -111,12 +111,12 @@ public class TrajectoryPredictorTest {
     public void predictWithBurnTest() {
         // a prograde burn raises the far side of the orbit, the real ship is untouched
         Simulation simulation = Scenarios.lowOrbit(1.0);
-        Vector2D velocity = simulation.getShip().getVelocity();
+        Vector3D velocity = simulation.getShip().getVelocity();
         double period = OrbitalElements.of(simulation.getShip(), simulation.getBody("Earth")).getPeriod();
         TrajectoryPredictor.Prediction plain = TrajectoryPredictor.predict(simulation, period, 20_000, 0.0);
         TrajectoryPredictor.Prediction boosted = TrajectoryPredictor.predict(simulation, period, 20_000, 100.0);
-        double plainMax = plain.getPath().stream().mapToDouble(Vector2D::magnitude).max().orElse(0);
-        double boostedMax = boosted.getPath().stream().mapToDouble(Vector2D::magnitude).max().orElse(0);
+        double plainMax = plain.getPath().stream().mapToDouble(Vector3D::magnitude).max().orElse(0);
+        double boostedMax = boosted.getPath().stream().mapToDouble(Vector3D::magnitude).max().orElse(0);
         assertTrue(boostedMax > plainMax + 300_000, "100 m/s should raise apoapsis by several hundred km");
         assertSame(velocity, simulation.getShip().getVelocity());
     }

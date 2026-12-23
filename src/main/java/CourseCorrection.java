@@ -126,7 +126,7 @@ final class CourseCorrection {
      * path, which arrives much faster than the gentle Hohmann arrival).
      */
     private Result search() {
-        double raw = signedClosest(new Vector2D(0, 0));
+        double raw = signedClosest(new Vector3D(0, 0));
         if (targetSide == 0) {
             // arrive round whichever side the ship is already heading for
             targetSide = raw >= 0 ? 1.0 : -1.0;
@@ -142,7 +142,7 @@ final class CourseCorrection {
         Result best = null;
         double bestCost = Double.POSITIVE_INFINITY;
         for (BurnMode axis : new BurnMode[] {BurnMode.PROGRADE, BurnMode.RADIAL_OUT}) {
-            Vector2D way = direction(axis);
+            Vector3D way = direction(axis);
             double deltaV = solveAlong(way, atZero);
             // a bracket can close on a jump (the closest approach switching to another
             // moment) instead of a real hit: keep only answers that land
@@ -175,7 +175,7 @@ final class CourseCorrection {
      * Brackets a sign change of the aim error along one burn direction, then bisects.
      * @return the signed delta-v, or NaN if no burn up to the limit changes the sign
      */
-    private double solveAlong(Vector2D way, double atZero) {
+    private double solveAlong(Vector3D way, double atZero) {
         double low = 0.0;
         double high = Double.NaN;
         double lowError = atZero;
@@ -213,7 +213,7 @@ final class CourseCorrection {
         return mid;
     }
 
-    private double aimError(Vector2D deltaV) {
+    private double aimError(Vector3D deltaV) {
         return signedClosest(deltaV) - targetSide * targetRadius;
     }
 
@@ -231,12 +231,12 @@ final class CourseCorrection {
     /**
      * @return the way the engine pushes in a burn mode, measured against the body being orbited
      */
-    private Vector2D direction(BurnMode mode) {
+    private Vector3D direction(BurnMode mode) {
         CelestialBody reference = simulation.getReferenceBody(ship);
-        Vector2D way = mode == BurnMode.PROGRADE
+        Vector3D way = mode == BurnMode.PROGRADE
                 ? ship.getVelocity().subtract(reference.getVelocity())
                 : ship.getPosition().subtract(reference.getPosition());
-        return way.magnitudeSquared() == 0 ? new Vector2D(0, 0) : way.normalize();
+        return way.magnitudeSquared() == 0 ? new Vector3D(0, 0) : way.normalize();
     }
 
     /**
@@ -244,7 +244,7 @@ final class CourseCorrection {
      * way round) after an instant burn: on the forecast when far away, otherwise
      * with full gravity.
      */
-    private double signedClosest(Vector2D deltaV) {
+    private double signedClosest(Vector3D deltaV) {
         paths++;
         double now = simulation.getSimulationTime();
         if (forecastCenter == null) {
@@ -259,7 +259,7 @@ final class CourseCorrection {
         if (forecast == null) {
             forecast = Ephemeris.of(simulation, forecastCenter, lookAhead + 2 * Ephemeris.MAX_SAMPLE_INTERVAL);
         }
-        Vector2D velocity = ship.getVelocity().add(deltaV);
+        Vector3D velocity = ship.getVelocity().add(deltaV);
         InterplanetaryTransfer.Approach approach = InterplanetaryTransfer.predictClosestApproach(forecast,
                 forecast.indexOf(destination), ship.getPosition(), velocity, now, lookAhead);
         lastApproachTime = approach.time();

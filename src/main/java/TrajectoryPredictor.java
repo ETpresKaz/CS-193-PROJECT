@@ -31,7 +31,7 @@ public final class TrajectoryPredictor {
      */
     public static final class Prediction {
         private final CelestialBody referenceBody;
-        private final List<Vector2D> path;
+        private final List<Vector3D> path;
         private final List<CelestialBody> bodies;
         private final double[] closestApproach;
         private final double[] closestApproachTime;
@@ -39,7 +39,7 @@ public final class TrajectoryPredictor {
         private final CelestialBody crashBody;
         private final double crashTime;
 
-        private Prediction(CelestialBody referenceBody, List<Vector2D> path, List<CelestialBody> bodies,
+        private Prediction(CelestialBody referenceBody, List<Vector3D> path, List<CelestialBody> bodies,
                 double[] closestApproach, double[] closestApproachTime, double[] closestApproachSide,
                 CelestialBody crashBody, double crashTime) {
             this.referenceBody = referenceBody;
@@ -56,7 +56,7 @@ public final class TrajectoryPredictor {
             return referenceBody;
         }
 
-        public List<Vector2D> getPath() {
+        public List<Vector3D> getPath() {
             return path;
         }
 
@@ -140,9 +140,9 @@ public final class TrajectoryPredictor {
         if (realShip == null || !simulation.getShips().contains(realShip)) {
             throw new IllegalArgumentException("Ship is not part of this simulation");
         }
-        Vector2D deltaV = new Vector2D(0, 0);
+        Vector3D deltaV = new Vector3D(0, 0);
         if (progradeDeltaV != 0) {
-            Vector2D relative = realShip.getVelocity().subtract(simulation.getReferenceBody(realShip).getVelocity());
+            Vector3D relative = realShip.getVelocity().subtract(simulation.getReferenceBody(realShip).getVelocity());
             if (relative.magnitudeSquared() > 0) {
                 deltaV = relative.normalize().scale(progradeDeltaV);
             }
@@ -155,7 +155,7 @@ public final class TrajectoryPredictor {
      * velocity in any direction).
      */
     public static Prediction predict(Simulation simulation, Spacecraft realShip, double duration, int maxSteps,
-            Vector2D deltaV) {
+            Vector3D deltaV) {
         if (deltaV == null) {
             throw new IllegalArgumentException("Delta-v cannot be null");
         }
@@ -180,7 +180,7 @@ public final class TrajectoryPredictor {
         for (CelestialBody body : originals) {
             copies.add(new CelestialBody(body.getName(), body.getMass(), body.getPosition(), body.getVelocity(), body.getRadius()));
         }
-        Vector2D velocity = realShip.getVelocity().add(deltaV);
+        Vector3D velocity = realShip.getVelocity().add(deltaV);
         Body ship = new Body(realShip.getName(), realShip.getMass(), realShip.getPosition(), velocity);
         List<Body> all = new ArrayList<>(copies);
         all.add(ship);
@@ -243,9 +243,9 @@ public final class TrajectoryPredictor {
     }
 
     private static double sideOf(Body ship, CelestialBody body) {
-        Vector2D r = ship.getPosition().subtract(body.getPosition());
-        Vector2D v = ship.getVelocity().subtract(body.getVelocity());
-        return r.cross(v) >= 0 ? 1.0 : -1.0;
+        Vector3D r = ship.getPosition().subtract(body.getPosition());
+        Vector3D v = ship.getVelocity().subtract(body.getVelocity());
+        return r.crossZ(v) >= 0 ? 1.0 : -1.0;
     }
 
     private static double altitudeAbove(Body ship, CelestialBody body) {

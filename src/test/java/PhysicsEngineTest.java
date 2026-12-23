@@ -63,7 +63,7 @@ public class PhysicsEngineTest {
     public void updateMovesShipTest() {
         Body earth = createEarth();
         Body ship = createShip();
-        Vector2D before = ship.getPosition();
+        Vector3D before = ship.getPosition();
         engine.update(earth, ship, 1.0);
         assertTrue(ship.getPosition().distanceTo(before) > 0, "Ship should have moved");
     }
@@ -72,7 +72,7 @@ public class PhysicsEngineTest {
     public void shipFallsTowardEarthTest() {
         // ship at rest above Earth should accelerate straight toward it
         Body earth = createEarth();
-        Body ship = new Body("Ship", 1000, new Vector2D(ORBIT_RADIUS, 0), new Vector2D(0, 0));
+        Body ship = new Body("Ship", 1000, new Vector3D(ORBIT_RADIUS, 0), new Vector3D(0, 0));
         engine.update(earth, ship, 1.0);
         assertTrue(ship.getPosition().getX() < ORBIT_RADIUS);
         assertTrue(ship.getVelocity().getX() < 0);
@@ -100,11 +100,11 @@ public class PhysicsEngineTest {
     }
 
     private Body createEarth() {
-        return new Body("Earth", EARTH_MASS, new Vector2D(0, 0), new Vector2D(0, 0));
+        return new Body("Earth", EARTH_MASS, new Vector3D(0, 0), new Vector3D(0, 0));
     }
 
     private Body createShip() {
         double orbitalVelocity = Math.sqrt(G * EARTH_MASS / ORBIT_RADIUS);
-        return new Body("Ship", 1000, new Vector2D(ORBIT_RADIUS, 0), new Vector2D(0, orbitalVelocity));
+        return new Body("Ship", 1000, new Vector3D(ORBIT_RADIUS, 0), new Vector3D(0, orbitalVelocity));
     }
 }

@@ -113,7 +113,7 @@ public class BackgroundSearchTest {
         assertTrue(autopilot.isThinking());
         assertEquals("To Moon: working out course correction 1", autopilot.getStatus());
         // the real ship is left alone while the search works on its copy
-        Vector2D before = simulation.getShip().getPosition();
+        Vector3D before = simulation.getShip().getPosition();
         autopilot.frame(10);
         assertEquals(TimeWarp.MIN_WARP, autopilot.getSuggestedWarp());
         Thread.sleep(50);
@@ -158,13 +158,13 @@ public class BackgroundSearchTest {
         assertSame(copy.getBody("Earth"), copy.getParent(copy.getBody("Moon")));
 
         // running the copy leaves the real one alone
-        Vector2D earth = simulation.getBody("Earth").getPosition();
+        Vector3D earth = simulation.getBody("Earth").getPosition();
         copy.start();
         copy.update();
         assertEquals(earth.getX(), simulation.getBody("Earth").getPosition().getX());
         assertEquals(ship.getPosition().getX(), simulation.getShip(ship.getName()).getPosition().getX());
         assertNotEquals(earth.getX(), copy.getBody("Earth").getPosition().getX());
         assertThrows(IllegalArgumentException.class,
-                () -> simulation.snapshot(new Spacecraft("Stranger", 1000, new Vector2D(0, 0), new Vector2D(0, 0))));
+                () -> simulation.snapshot(new Spacecraft("Stranger", 1000, new Vector3D(0, 0), new Vector3D(0, 0))));
     }
 }

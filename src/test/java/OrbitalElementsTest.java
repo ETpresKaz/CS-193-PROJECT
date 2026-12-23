@@ -14,11 +14,11 @@ public class OrbitalElementsTest {
     private static final double LEO = Constants.EARTH_RADIUS + 400_000;
 
     private CelestialBody earth() {
-        return new CelestialBody("Earth", Constants.EARTH_MASS, new Vector2D(0, 0), new Vector2D(0, 0), Constants.EARTH_RADIUS);
+        return new CelestialBody("Earth", Constants.EARTH_MASS, new Vector3D(0, 0), new Vector3D(0, 0), Constants.EARTH_RADIUS);
     }
 
     private Body ship(double r, double speed) {
-        return new Body("Ship", 1000, new Vector2D(r, 0), new Vector2D(0, speed));
+        return new Body("Ship", 1000, new Vector3D(r, 0), new Vector3D(0, speed));
     }
 
     @Test
@@ -65,10 +65,10 @@ public class OrbitalElementsTest {
         // a moon moving at 1 km/s with a ship in circular orbit around it gives the same orbit
         double moonMu = Constants.GRAVITATIONAL_CONSTANT * Constants.MOON_MASS;
         double r = Constants.MOON_RADIUS + 100_000;
-        Vector2D moonVelocity = new Vector2D(-1000, 300);
-        CelestialBody moon = new CelestialBody("Moon", Constants.MOON_MASS, new Vector2D(5e8, 2e8), moonVelocity, Constants.MOON_RADIUS);
-        Body ship = new Body("Ship", 1000, moon.getPosition().add(new Vector2D(0, r)),
-                moonVelocity.add(new Vector2D(-Math.sqrt(moonMu / r), 0)));
+        Vector3D moonVelocity = new Vector3D(-1000, 300);
+        CelestialBody moon = new CelestialBody("Moon", Constants.MOON_MASS, new Vector3D(5e8, 2e8), moonVelocity, Constants.MOON_RADIUS);
+        Body ship = new Body("Ship", 1000, moon.getPosition().add(new Vector3D(0, r)),
+                moonVelocity.add(new Vector3D(-Math.sqrt(moonMu / r), 0)));
         OrbitalElements orbit = OrbitalElements.of(ship, moon);
         assertEquals(moonMu, orbit.getMu(), 1e-3);
         assertEquals(0.0, orbit.getEccentricity(), 1e-9);
@@ -131,13 +131,13 @@ public class OrbitalElementsTest {
     public void timeToPeriapsisOnHyperbolaTest() {
         // a fast ship coming in from far away: compare with the predictor's closest approach time
         CelestialBody earth = earth();
-        Spacecraft ship = new Spacecraft("Ship", 1000, new Vector2D(5e7, 2e7), new Vector2D(-9000, 0));
+        Spacecraft ship = new Spacecraft("Ship", 1000, new Vector3D(5e7, 2e7), new Vector3D(-9000, 0));
         OrbitalElements orbit = OrbitalElements.of(ship, earth);
         assertFalse(orbit.isBound());
         TrajectoryPredictor.Prediction prediction = TrajectoryPredictor.predict(new Simulation(earth, ship, 1.0), 20_000);
         assertEquals(prediction.getClosestApproachTime(earth), orbit.getTimeToPeriapsis(), 20.0);
         // going away it never comes back
-        Body leaving = new Body("Ship", 1000, new Vector2D(5e7, 2e7), new Vector2D(9000, 0));
+        Body leaving = new Body("Ship", 1000, new Vector3D(5e7, 2e7), new Vector3D(9000, 0));
         assertEquals(Double.POSITIVE_INFINITY, OrbitalElements.of(leaving, earth).getTimeToPeriapsis());
     }
 
@@ -152,7 +152,7 @@ public class OrbitalElementsTest {
         CelestialBody earth = earth();
         assertThrows(IllegalArgumentException.class, () -> OrbitalElements.of(null, earth));
         assertThrows(IllegalArgumentException.class, () -> OrbitalElements.of(ship(LEO, 7000), null));
-        Body atCenter = new Body("Ship", 1000, new Vector2D(0, 0), new Vector2D(0, 0));
+        Body atCenter = new Body("Ship", 1000, new Vector3D(0, 0), new Vector3D(0, 0));
         assertThrows(IllegalArgumentException.class, () -> OrbitalElements.of(atCenter, earth));
     }
 }

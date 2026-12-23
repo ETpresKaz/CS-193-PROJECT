@@ -127,8 +127,8 @@ public class Renderer {
     /**
      * Draws a trail whose points are offsets from origin, ending at the body's current position.
      */
-    private void drawTrail(Trail trail, Vector2D origin, Vector2D current, Color color) {
-        List<Vector2D> points = trail.getPoints();
+    private void drawTrail(Trail trail, Vector3D origin, Vector3D current, Color color) {
+        List<Vector3D> points = trail.getPoints();
         if (points.isEmpty()) {
             return;
         }
@@ -136,7 +136,7 @@ public class Renderer {
         double[] xs = new double[n];
         double[] ys = new double[n];
         for (int i = 0; i < points.size(); i++) {
-            Vector2D world = origin.add(points.get(i));
+            Vector3D world = origin.add(points.get(i));
             xs[i] = camera.worldToScreenX(world.getX());
             ys[i] = camera.worldToScreenY(world.getY());
         }
@@ -148,15 +148,15 @@ public class Renderer {
     }
 
     private void drawPrediction(TrajectoryPredictor.Prediction prediction) {
-        List<Vector2D> points = prediction.getPath();
+        List<Vector3D> points = prediction.getPath();
         if (points.size() < 2) {
             return;
         }
-        Vector2D origin = prediction.getReferenceBody().getPosition();
+        Vector3D origin = prediction.getReferenceBody().getPosition();
         double[] xs = new double[points.size()];
         double[] ys = new double[points.size()];
         for (int i = 0; i < points.size(); i++) {
-            Vector2D world = origin.add(points.get(i));
+            Vector3D world = origin.add(points.get(i));
             xs[i] = camera.worldToScreenX(world.getX());
             ys[i] = camera.worldToScreenY(world.getY());
         }
@@ -189,7 +189,7 @@ public class Renderer {
         double centerX = camera.worldToScreenX(ship.getPosition().getX());
         double centerY = camera.worldToScreenY(ship.getPosition().getY());
         // y is flipped on screen
-        Vector2D direction = ship.getHeading();
+        Vector3D direction = ship.getHeading();
         double heading = Math.atan2(-direction.getY(), direction.getX());
         double[][] local = {
                 { SHIP_SIZE, 0 },

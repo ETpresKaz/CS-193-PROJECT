@@ -20,7 +20,7 @@ The world is a flat 2D plane with x to the right and y up (the J2000 ecliptic, s
 | Δv | Change in speed from a burn | m/s |
 | dt | Physics time step | s |
 
-Bold letters are 2D vectors (Vector2D.java). In this 2D world the cross product r × v is a single number: rₓvᵧ − rᵧvₓ.
+Bold letters are vectors (Vector3D.java). The simulation still runs in the xy plane, so the cross product r × v points straight along z, and its z part is the single number rₓvᵧ − rᵧvₓ (Vector3D.crossZ).
 
 ## Gravity and N-body
 

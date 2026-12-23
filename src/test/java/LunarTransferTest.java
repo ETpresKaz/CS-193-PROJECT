@@ -19,7 +19,7 @@ public class LunarTransferTest {
      * the Sun bends the path; the autopilot tests fly that.)
      */
     private static Simulation textbookEarthMoon(double timeStep) {
-        CelestialBody earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector2D(0, 0), new Vector2D(0, 0),
+        CelestialBody earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector3D(0, 0), new Vector3D(0, 0),
                 Constants.EARTH_RADIUS);
         CelestialBody moon = CelestialBody.inCircularOrbit("Moon", Constants.MOON_MASS, Constants.MOON_RADIUS, earth,
                 Constants.MOON_ORBIT_RADIUS, Math.PI / 2);
@@ -105,11 +105,11 @@ public class LunarTransferTest {
         LunarTransfer plan = plan(simulation);
         Spacecraft ship = simulation.getShip();
         CelestialBody earth = simulation.getBody("Earth");
-        Vector2D r = ship.getPosition().subtract(earth.getPosition());
-        Vector2D v = ship.getVelocity().subtract(earth.getVelocity());
-        Vector2D rm = moonOf(simulation).getPosition().subtract(earth.getPosition());
-        Vector2D vm = moonOf(simulation).getVelocity().subtract(earth.getVelocity());
-        double closing = r.cross(v) / r.magnitudeSquared() - rm.cross(vm) / rm.magnitudeSquared();
+        Vector3D r = ship.getPosition().subtract(earth.getPosition());
+        Vector3D v = ship.getVelocity().subtract(earth.getVelocity());
+        Vector3D rm = moonOf(simulation).getPosition().subtract(earth.getPosition());
+        Vector3D vm = moonOf(simulation).getVelocity().subtract(earth.getVelocity());
+        double closing = r.crossZ(v) / r.magnitudeSquared() - rm.crossZ(vm) / rm.magnitudeSquared();
         assertEquals(2 * Math.PI / closing, plan.getSynodicPeriod(), 1e-6);
         assertTrue(plan.getTimeToWindow() < plan.getSynodicPeriod());
     }
@@ -120,8 +120,8 @@ public class LunarTransferTest {
         Simulation normal = textbookEarthMoon(1.0);
         Simulation mirrored = textbookEarthMoon(1.0);
         for (Body body : mirrored.getAllBodies()) {
-            body.setPosition(new Vector2D(body.getPosition().getX(), -body.getPosition().getY()));
-            body.setVelocity(new Vector2D(body.getVelocity().getX(), -body.getVelocity().getY()));
+            body.setPosition(new Vector3D(body.getPosition().getX(), -body.getPosition().getY()));
+            body.setVelocity(new Vector3D(body.getVelocity().getX(), -body.getVelocity().getY()));
         }
         LunarTransfer a = plan(normal);
         LunarTransfer b = plan(mirrored);
@@ -143,7 +143,7 @@ public class LunarTransferTest {
             simulation.update();
         }
         LunarTransfer plan = plan(simulation);
-        Vector2D relative = ship.getVelocity().subtract(earth.getVelocity());
+        Vector3D relative = ship.getVelocity().subtract(earth.getVelocity());
         ship.setVelocity(ship.getVelocity().add(relative.normalize().scale(plan.getDepartureDeltaV())));
 
         // coast until just past the closest point to the Moon, then circularize there
@@ -157,11 +157,11 @@ public class LunarTransferTest {
                 double periapsisAltitude = previous - Constants.MOON_RADIUS;
                 assertTrue(periapsisAltitude > 0 && periapsisAltitude < 2_000_000,
                         "closest approach should be near the planned 100 km, was " + periapsisAltitude);
-                Vector2D moonRelative = ship.getVelocity().subtract(moon.getVelocity());
+                Vector3D moonRelative = ship.getVelocity().subtract(moon.getVelocity());
                 double circular = Math.sqrt(Constants.GRAVITATIONAL_CONSTANT * Constants.MOON_MASS / previous);
                 ship.setVelocity(moon.getVelocity().add(moonRelative.normalize().scale(circular)));
                 // aiming inside the Moon's orbit should give a counterclockwise lunar orbit
-                assertTrue(ship.getPosition().subtract(moon.getPosition()).cross(moonRelative) > 0);
+                assertTrue(ship.getPosition().subtract(moon.getPosition()).crossZ(moonRelative) > 0);
                 captured = true;
                 break;
             }

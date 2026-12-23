@@ -78,17 +78,17 @@ public class InterplanetaryTransferTest {
         CelestialBody sun = simulation.getCentralBody();
         CelestialBody earth = simulation.getBody("Earth");
         // a ship riding along 5 million km behind Earth on its orbit never gets much closer
-        Vector2D offset = earth.getPosition().subtract(sun.getPosition());
-        Vector2D along = earth.getVelocity().subtract(sun.getVelocity()).normalize();
-        Vector2D start = earth.getPosition().subtract(along.scale(5e9));
+        Vector3D offset = earth.getPosition().subtract(sun.getPosition());
+        Vector3D along = earth.getVelocity().subtract(sun.getVelocity()).normalize();
+        Vector3D start = earth.getPosition().subtract(along.scale(5e9));
         InterplanetaryTransfer.Approach approach = InterplanetaryTransfer.predictClosestApproach(ephemeris, 3, start,
                 earth.getVelocity(), 0, 30 * 86400);
         assertFalse(approach.hit());
         assertEquals(5e9, Math.abs(approach.signedDistance()), 1e9);
 
         // one heading straight at Earth from 1 million km hits it within a few days
-        Vector2D toward = start.subtract(earth.getPosition()).normalize().scale(1e9);
-        Vector2D near = earth.getPosition().add(toward);
+        Vector3D toward = start.subtract(earth.getPosition()).normalize().scale(1e9);
+        Vector3D near = earth.getPosition().add(toward);
         InterplanetaryTransfer.Approach hit = InterplanetaryTransfer.predictClosestApproach(ephemeris, 3, near,
                 earth.getVelocity().subtract(toward.normalize().scale(5_000)), 0, 30 * 86400);
         assertTrue(hit.hit());

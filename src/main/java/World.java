@@ -71,7 +71,7 @@ public final class World {
     /**
      * Position and velocity of a body's system relative to its parent.
      */
-    private record State(Vector2D position, Vector2D velocity) { }
+    private record State(Vector3D position, Vector3D velocity) { }
 
     // ---------- loading ----------
 
@@ -150,14 +150,14 @@ public final class World {
 
         // walk down the tree: place each body, then its children around it
         Map<String, State> absolute = new HashMap<>();
-        absolute.put(bodies.get(0).name, new State(new Vector2D(0, 0), new Vector2D(0, 0)));
+        absolute.put(bodies.get(0).name, new State(new Vector3D(0, 0), new Vector3D(0, 0)));
         Map<String, CelestialBody> built = new HashMap<>();
         List<CelestialBody> result = new ArrayList<>();
         for (BodyData body : bodies) {
             // absolute holds this body's system barycenter; shift to the body itself
             State barycenter = absolute.get(body.name);
-            Vector2D position = barycenter.position();
-            Vector2D velocity = barycenter.velocity();
+            Vector3D position = barycenter.position();
+            Vector3D velocity = barycenter.velocity();
             double total = systemMass.get(body.name);
             for (BodyData child : children.get(body.name)) {
                 double weight = systemMass.get(child.name) / total;
@@ -227,13 +227,13 @@ public final class World {
         double r = a * (1 - e * Math.cos(eccentricAnomaly));
         double p = a * (1 - e * e);
         double speedScale = Math.sqrt(mu / p);
-        Vector2D position = new Vector2D(r * Math.cos(trueAnomaly), r * Math.sin(trueAnomaly)).rotate(periapsis);
-        Vector2D velocity = new Vector2D(-speedScale * Math.sin(trueAnomaly),
-                speedScale * (e + Math.cos(trueAnomaly))).rotate(periapsis);
+        Vector3D position = new Vector3D(r * Math.cos(trueAnomaly), r * Math.sin(trueAnomaly)).rotateAboutZ(periapsis);
+        Vector3D velocity = new Vector3D(-speedScale * Math.sin(trueAnomaly),
+                speedScale * (e + Math.cos(trueAnomaly))).rotateAboutZ(periapsis);
         if (orbit.retrograde) {
             // mirror across the x axis: same shape, angles run clockwise
-            position = new Vector2D(position.getX(), -position.getY());
-            velocity = new Vector2D(velocity.getX(), -velocity.getY());
+            position = new Vector3D(position.getX(), -position.getY());
+            velocity = new Vector3D(velocity.getX(), -velocity.getY());
         }
         return new State(position, velocity);
     }

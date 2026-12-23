@@ -90,8 +90,8 @@ public class AutopilotTest {
         Spacecraft ship = simulation.getShip();
         CelestialBody earth = simulation.getBody("Earth");
         // drop the ship onto Earth
-        ship.setPosition(earth.getPosition().add(new Vector2D(earth.getRadius() + 10, 0)));
-        ship.setVelocity(earth.getVelocity().add(new Vector2D(-100, 0)));
+        ship.setPosition(earth.getPosition().add(new Vector3D(earth.getRadius() + 10, 0)));
+        ship.setVelocity(earth.getVelocity().add(new Vector3D(-100, 0)));
         simulation.update();
         assertTrue(simulation.hasCrashed());
         autopilot.beforeStep();
@@ -101,7 +101,7 @@ public class AutopilotTest {
 
     @Test
     public void whyCannotStartTest() {
-        CelestialBody lonelyEarth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector2D(0, 0), new Vector2D(0, 0),
+        CelestialBody lonelyEarth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector3D(0, 0), new Vector3D(0, 0),
                 Constants.EARTH_RADIUS);
         Simulation noMoon = new Simulation(lonelyEarth, Scenarios.shipInCircularOrbit("Ship", lonelyEarth, 400_000, 0), 0.1);
         assertEquals("No moon in this scenario (try 4, 5 or 6)",

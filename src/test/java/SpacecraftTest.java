@@ -21,7 +21,7 @@ public class SpacecraftTest {
     @Test
     public void noBurnGivesZeroThrustTest() {
         Spacecraft ship = createShip();
-        Vector2D thrust = ship.getThrustAcceleration(createEarth());
+        Vector3D thrust = ship.getThrustAcceleration(createEarth());
         assertEquals(0.0, thrust.getX());
         assertEquals(0.0, thrust.getY());
     }
@@ -31,7 +31,7 @@ public class SpacecraftTest {
         // ship is moving straight up (+y)
         Spacecraft ship = createShip();
         ship.setBurnMode(BurnMode.PROGRADE);
-        Vector2D thrust = ship.getThrustAcceleration(createEarth());
+        Vector3D thrust = ship.getThrustAcceleration(createEarth());
         assertEquals(0.0, thrust.getX(), 1e-9);
         assertEquals(THRUST, thrust.getY(), 1e-9);
     }
@@ -40,7 +40,7 @@ public class SpacecraftTest {
     public void retrogradePointsAgainstVelocityTest() {
         Spacecraft ship = createShip();
         ship.setBurnMode(BurnMode.RETROGRADE);
-        Vector2D thrust = ship.getThrustAcceleration(createEarth());
+        Vector3D thrust = ship.getThrustAcceleration(createEarth());
         assertEquals(0.0, thrust.getX(), 1e-9);
         assertEquals(-THRUST, thrust.getY(), 1e-9);
     }
@@ -50,7 +50,7 @@ public class SpacecraftTest {
         // ship is to the right of the planet (+x)
         Spacecraft ship = createShip();
         ship.setBurnMode(BurnMode.RADIAL_OUT);
-        Vector2D thrust = ship.getThrustAcceleration(createEarth());
+        Vector3D thrust = ship.getThrustAcceleration(createEarth());
         assertEquals(THRUST, thrust.getX(), 1e-9);
         assertEquals(0.0, thrust.getY(), 1e-9);
     }
@@ -59,16 +59,16 @@ public class SpacecraftTest {
     public void radialInPointsTowardPlanetTest() {
         Spacecraft ship = createShip();
         ship.setBurnMode(BurnMode.RADIAL_IN);
-        Vector2D thrust = ship.getThrustAcceleration(createEarth());
+        Vector3D thrust = ship.getThrustAcceleration(createEarth());
         assertEquals(-THRUST, thrust.getX(), 1e-9);
         assertEquals(0.0, thrust.getY(), 1e-9);
     }
 
     @Test
     public void progradeWithZeroVelocityGivesZeroThrustTest() {
-        Spacecraft ship = new Spacecraft("Ship", 1000, new Vector2D(7_000_000, 0), new Vector2D(0, 0));
+        Spacecraft ship = new Spacecraft("Ship", 1000, new Vector3D(7_000_000, 0), new Vector3D(0, 0));
         ship.setBurnMode(BurnMode.PROGRADE);
-        Vector2D thrust = ship.getThrustAcceleration(createEarth());
+        Vector3D thrust = ship.getThrustAcceleration(createEarth());
         assertEquals(0.0, thrust.getX());
         assertEquals(0.0, thrust.getY());
     }
@@ -77,18 +77,18 @@ public class SpacecraftTest {
     public void progradeIsRelativeToMovingPlanetTest() {
         // planet moving +x at 1000 m/s, ship moving +x at 1000 m/s and +y at 500 m/s:
         // relative to the planet the ship only moves +y, so prograde is straight up
-        Body moon = new Body("Moon", 7e22, new Vector2D(0, 0), new Vector2D(1000, 0));
-        Spacecraft ship = new Spacecraft("Ship", 1000, new Vector2D(2e6, 0), new Vector2D(1000, 500));
+        Body moon = new Body("Moon", 7e22, new Vector3D(0, 0), new Vector3D(1000, 0));
+        Spacecraft ship = new Spacecraft("Ship", 1000, new Vector3D(2e6, 0), new Vector3D(1000, 500));
         ship.setBurnMode(BurnMode.PROGRADE);
-        Vector2D thrust = ship.getThrustAcceleration(moon);
+        Vector3D thrust = ship.getThrustAcceleration(moon);
         assertEquals(0.0, thrust.getX(), 1e-9);
         assertEquals(THRUST, thrust.getY(), 1e-9);
     }
 
     @Test
     public void progradeMatchingPlanetVelocityGivesZeroThrustTest() {
-        Body moon = new Body("Moon", 7e22, new Vector2D(0, 0), new Vector2D(1000, 0));
-        Spacecraft ship = new Spacecraft("Ship", 1000, new Vector2D(2e6, 0), new Vector2D(1000, 0));
+        Body moon = new Body("Moon", 7e22, new Vector3D(0, 0), new Vector3D(1000, 0));
+        Spacecraft ship = new Spacecraft("Ship", 1000, new Vector3D(2e6, 0), new Vector3D(1000, 0));
         ship.setBurnMode(BurnMode.PROGRADE);
         assertEquals(0.0, ship.getThrustAcceleration(moon).magnitude());
     }
@@ -132,7 +132,7 @@ public class SpacecraftTest {
     }
 
     private Body createEarth() {
-        return new Body("Earth", Constants.EARTH_MASS, new Vector2D(0, 0), new Vector2D(0, 0));
+        return new Body("Earth", Constants.EARTH_MASS, new Vector3D(0, 0), new Vector3D(0, 0));
     }
 
 // heading
@@ -146,7 +146,7 @@ public class SpacecraftTest {
 
     @Test
     public void initialHeadingWhenStationaryTest() {
-        Spacecraft ship = new Spacecraft("Ship", 1000, new Vector2D(7e6, 0), new Vector2D(0, 0));
+        Spacecraft ship = new Spacecraft("Ship", 1000, new Vector3D(7e6, 0), new Vector3D(0, 0));
         assertEquals(1.0, ship.getHeading().magnitude(), 1e-12);
         assertEquals(1.0, new Spacecraft("Ship", 1000).getHeading().magnitude(), 1e-12);
     }
@@ -154,9 +154,9 @@ public class SpacecraftTest {
     @Test
     public void setHeadingNormalizesAndIgnoresZeroTest() {
         Spacecraft ship = createShip();
-        ship.setHeading(new Vector2D(5, 0));
+        ship.setHeading(new Vector3D(5, 0));
         assertEquals(1.0, ship.getHeading().getX(), 1e-12);
-        ship.setHeading(new Vector2D(0, 0));
+        ship.setHeading(new Vector3D(0, 0));
         assertEquals(1.0, ship.getHeading().getX(), 1e-12);
         assertThrows(IllegalArgumentException.class, () -> ship.setHeading(null));
     }
@@ -164,10 +164,10 @@ public class SpacecraftTest {
     @Test
     public void headingStaysFixedWhileCoastingTest() {
         // the bug: the ship used to turn to face its velocity as it went around Earth
-        CelestialBody earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector2D(0, 0), new Vector2D(0, 0),
+        CelestialBody earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector3D(0, 0), new Vector3D(0, 0),
                 Constants.EARTH_RADIUS);
         Spacecraft ship = createShip();
-        Vector2D start = ship.getHeading();
+        Vector3D start = ship.getHeading();
         Simulation simulation = new Simulation(earth, ship, 1.0);
         simulation.start();
         // about a quarter orbit: velocity has turned ~90 degrees
@@ -181,7 +181,7 @@ public class SpacecraftTest {
 
     @Test
     public void burnTurnsShipThenItStaysTest() {
-        CelestialBody earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector2D(0, 0), new Vector2D(0, 0),
+        CelestialBody earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector3D(0, 0), new Vector3D(0, 0),
                 Constants.EARTH_RADIUS);
         Spacecraft ship = createShip();
         Simulation simulation = new Simulation(earth, ship, 1.0);
@@ -190,7 +190,7 @@ public class SpacecraftTest {
         simulation.update();
         // ship was at +x when it burned radial out, so it points +x
         assertEquals(1.0, ship.getHeading().getX(), 1e-6);
-        Vector2D afterBurn = ship.getHeading();
+        Vector3D afterBurn = ship.getHeading();
         ship.setBurnMode(BurnMode.NONE);
         for (int i = 0; i < 500; i++) {
             simulation.update();
@@ -200,7 +200,7 @@ public class SpacecraftTest {
 
     @Test
     public void retrogradeBurnPointsShipBackwardTest() {
-        CelestialBody earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector2D(0, 0), new Vector2D(0, 0),
+        CelestialBody earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector3D(0, 0), new Vector3D(0, 0),
                 Constants.EARTH_RADIUS);
         Spacecraft ship = createShip();
         Simulation simulation = new Simulation(earth, ship, 0.1);
@@ -244,7 +244,7 @@ public class SpacecraftTest {
 
     @Test
     public void simulationRecordsThrustDeltaVTest() {
-        CelestialBody earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector2D(0, 0), new Vector2D(0, 0),
+        CelestialBody earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector3D(0, 0), new Vector3D(0, 0),
                 Constants.EARTH_RADIUS);
         Spacecraft ship = createShip();
         Simulation simulation = new Simulation(earth, ship, 0.1);
@@ -275,7 +275,7 @@ public class SpacecraftTest {
 
     @Test
     public void throttledBurnRecordsLessDeltaVTest() {
-        CelestialBody earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector2D(0, 0), new Vector2D(0, 0),
+        CelestialBody earth = new CelestialBody("Earth", Constants.EARTH_MASS, new Vector3D(0, 0), new Vector3D(0, 0),
                 Constants.EARTH_RADIUS);
         Spacecraft ship = createShip();
         Simulation simulation = new Simulation(earth, ship, 0.1);
@@ -296,6 +296,6 @@ public class SpacecraftTest {
     private Spacecraft createShip() {
         double radius = 6_771_000.0;
         double speed = Math.sqrt(Constants.GRAVITATIONAL_CONSTANT * Constants.EARTH_MASS / radius);
-        return new Spacecraft("Ship", 1000, new Vector2D(radius, 0), new Vector2D(0, speed));
+        return new Spacecraft("Ship", 1000, new Vector3D(radius, 0), new Vector3D(0, speed));
     }
 }

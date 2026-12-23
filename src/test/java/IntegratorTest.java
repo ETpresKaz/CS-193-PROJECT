@@ -39,11 +39,11 @@ public class IntegratorTest {
     public void positionUpdateTest() {
         Body earth = createEarth();
         Body ship = createShip();
-        Vector2D oldPosition = ship.getPosition();
-        Vector2D oldVelocity = ship.getVelocity();
-        Vector2D acceleration = Gravity.calculateAcceleration(earth, ship);
+        Vector3D oldPosition = ship.getPosition();
+        Vector3D oldVelocity = ship.getVelocity();
+        Vector3D acceleration = Gravity.calculateAcceleration(earth, ship);
         double dt = 1.0;
-        Vector2D expectedPosition = oldPosition.add(oldVelocity.scale(dt)).add(acceleration.scale(0.5 * dt * dt));
+        Vector3D expectedPosition = oldPosition.add(oldVelocity.scale(dt)).add(acceleration.scale(0.5 * dt * dt));
         integrator.step(earth, ship, dt);
         assertEquals(expectedPosition.getX(),ship.getPosition().getX(), 1e-6);
         assertEquals(expectedPosition.getY(),ship.getPosition().getY(), 1e-6);
@@ -53,13 +53,13 @@ public class IntegratorTest {
     public void velocityUpdateTest() {
         Body earth = createEarth();
         Body ship = createShip();
-        Vector2D oldVelocity = ship.getVelocity();
+        Vector3D oldVelocity = ship.getVelocity();
         double dt = 1.0;
-        Vector2D oldAcceleration = Gravity.calculateAcceleration(earth, ship);
-        Vector2D expectedPosition = ship.getPosition().add(oldVelocity.scale(dt)).add(oldAcceleration.scale(0.5 * dt * dt));
+        Vector3D oldAcceleration = Gravity.calculateAcceleration(earth, ship);
+        Vector3D expectedPosition = ship.getPosition().add(oldVelocity.scale(dt)).add(oldAcceleration.scale(0.5 * dt * dt));
         Body predictedShip = new Body("PredictedShip", ship.getMass(), expectedPosition, oldVelocity);
-        Vector2D newAcceleration = Gravity.calculateAcceleration(earth, predictedShip);
-        Vector2D expectedVelocity = oldVelocity.add(oldAcceleration.add(newAcceleration).scale(0.5 * dt));
+        Vector3D newAcceleration = Gravity.calculateAcceleration(earth, predictedShip);
+        Vector3D expectedVelocity = oldVelocity.add(oldAcceleration.add(newAcceleration).scale(0.5 * dt));
         integrator.step(earth, ship, dt);
         assertEquals(expectedVelocity.getX(), ship.getVelocity().getX(), 1e-6);
         assertEquals(expectedVelocity.getY(), ship.getVelocity().getY(), 1e-6);
@@ -71,7 +71,7 @@ public class IntegratorTest {
         Body ship = createShip();
         integrator.step(earth, ship, 1.0);
         // stored acceleration should match gravity at the ship's NEW position
-        Vector2D expectedAcceleration = Gravity.calculateAcceleration(earth, ship);
+        Vector3D expectedAcceleration = Gravity.calculateAcceleration(earth, ship);
         assertEquals(expectedAcceleration.getX(), ship.getAcceleration().getX(), 1e-9);
         assertEquals(expectedAcceleration.getY(), ship.getAcceleration().getY(), 1e-9);
     }
@@ -123,7 +123,7 @@ public class IntegratorTest {
         Body shipA = createShip();
         Body shipB = createShip();
         integrator.step(earth, shipA, 1.0);
-        integrator.step(earth, shipB, new Vector2D(0, 0), 1.0);
+        integrator.step(earth, shipB, new Vector3D(0, 0), 1.0);
         assertEquals(shipA.getPosition().getX(), shipB.getPosition().getX());
         assertEquals(shipA.getPosition().getY(), shipB.getPosition().getY());
         assertEquals(shipA.getVelocity().getX(), shipB.getVelocity().getX());
@@ -136,7 +136,7 @@ public class IntegratorTest {
         Body earth = createEarth();
         Body coastingShip = createShip();
         Body burningShip = createShip();
-        Vector2D thrust = new Vector2D(0, 10);
+        Vector3D thrust = new Vector3D(0, 10);
         integrator.step(earth, coastingShip, 1.0);
         integrator.step(earth, burningShip, thrust, 1.0);
         double extraSpeed = burningShip.getVelocity().getY() - coastingShip.getVelocity().getY();
@@ -166,8 +166,8 @@ public class IntegratorTest {
     @Test
     public void nBodyBothBodiesMoveTest() {
         // two equal masses at rest fall toward each other symmetrically
-        Body a = new Body("A", 1e24, new Vector2D(-1e7, 0), new Vector2D(0, 0));
-        Body b = new Body("B", 1e24, new Vector2D(1e7, 0), new Vector2D(0, 0));
+        Body a = new Body("A", 1e24, new Vector3D(-1e7, 0), new Vector3D(0, 0));
+        Body b = new Body("B", 1e24, new Vector3D(1e7, 0), new Vector3D(0, 0));
         integrator.stepAll(java.util.List.of(a, b), null, 10.0);
         assertTrue(a.getPosition().getX() > -1e7);
         assertTrue(b.getPosition().getX() < 1e7);
@@ -177,15 +177,15 @@ public class IntegratorTest {
 
     @Test
     public void nBodyConservesMomentumTest() {
-        Body a = new Body("A", 5e24, new Vector2D(0, 0), new Vector2D(0, -10));
-        Body b = new Body("B", 1e23, new Vector2D(3e8, 0), new Vector2D(0, 1000));
-        Body c = new Body("C", 1000, new Vector2D(7e6, 0), new Vector2D(0, 7500));
+        Body a = new Body("A", 5e24, new Vector3D(0, 0), new Vector3D(0, -10));
+        Body b = new Body("B", 1e23, new Vector3D(3e8, 0), new Vector3D(0, 1000));
+        Body c = new Body("C", 1000, new Vector3D(7e6, 0), new Vector3D(0, 7500));
         java.util.List<Body> bodies = java.util.List.of(a, b, c);
-        Vector2D before = momentum(bodies);
+        Vector3D before = momentum(bodies);
         for (int i = 0; i < 1000; i++) {
             integrator.stepAll(bodies, null, 10.0);
         }
-        Vector2D after = momentum(bodies);
+        Vector3D after = momentum(bodies);
         assertEquals(before.getX(), after.getX(), 1e14);
         assertEquals(before.getY(), after.getY(), 1e14);
     }
@@ -207,15 +207,15 @@ public class IntegratorTest {
 
     @Test
     public void nBodyThrustOnlyAppliesToItsBodyTest() {
-        Body a = new Body("A", 1000, new Vector2D(0, 0), new Vector2D(0, 0));
-        Body b = new Body("B", 1000, new Vector2D(1e9, 0), new Vector2D(0, 0));
-        integrator.stepAll(java.util.List.of(a, b), java.util.Map.of(a, new Vector2D(1, 0)), 1.0);
+        Body a = new Body("A", 1000, new Vector3D(0, 0), new Vector3D(0, 0));
+        Body b = new Body("B", 1000, new Vector3D(1e9, 0), new Vector3D(0, 0));
+        integrator.stepAll(java.util.List.of(a, b), java.util.Map.of(a, new Vector3D(1, 0)), 1.0);
         assertEquals(0.5, a.getPosition().getX(), 1e-9);
         assertEquals(1e9, b.getPosition().getX(), 1e-9);
     }
 
-    private Vector2D momentum(java.util.List<Body> bodies) {
-        Vector2D total = new Vector2D(0, 0);
+    private Vector3D momentum(java.util.List<Body> bodies) {
+        Vector3D total = new Vector3D(0, 0);
         for (Body body : bodies) {
             total = total.add(body.getVelocity().scale(body.getMass()));
         }
@@ -223,12 +223,12 @@ public class IntegratorTest {
     }
 
     private Body createEarth() {
-        return new Body("Earth", EARTH_MASS, new Vector2D(0, 0), new Vector2D(0, 0));
+        return new Body("Earth", EARTH_MASS, new Vector3D(0, 0), new Vector3D(0, 0));
     }
 
     private Body createShip() {
         double orbitalVelocity = Math.sqrt(G * EARTH_MASS / ORBIT_RADIUS);
-        return new Body("Ship", 1000, new Vector2D(ORBIT_RADIUS, 0), new Vector2D(0, orbitalVelocity));
+        return new Body("Ship", 1000, new Vector3D(ORBIT_RADIUS, 0), new Vector3D(0, orbitalVelocity));
     }
     
     private double calculateSpecificEnergy(Body earth, Body ship) {

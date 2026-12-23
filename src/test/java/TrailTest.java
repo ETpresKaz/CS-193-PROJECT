@@ -13,17 +13,17 @@ public class TrailTest {
     @Test
     public void firstPointIsAlwaysKeptTest() {
         Trail trail = new Trail(10, 0.01);
-        assertTrue(trail.record(new Vector2D(100, 0)));
+        assertTrue(trail.record(new Vector3D(100, 0)));
         assertEquals(1, trail.size());
     }
 
     @Test
     public void closePointsAreSkippedTest() {
         Trail trail = new Trail(10, 0.01);
-        trail.record(new Vector2D(1000, 0));
+        trail.record(new Vector3D(1000, 0));
         // 1% of 1000 is 10, so a 5 m move is too small
-        assertFalse(trail.record(new Vector2D(1000, 5)));
-        assertTrue(trail.record(new Vector2D(1000, 20)));
+        assertFalse(trail.record(new Vector3D(1000, 5)));
+        assertTrue(trail.record(new Vector3D(1000, 20)));
         assertEquals(2, trail.size());
     }
 
@@ -31,7 +31,7 @@ public class TrailTest {
     public void oldestPointDroppedAtCapacityTest() {
         Trail trail = new Trail(3, 0.0);
         for (int i = 1; i <= 5; i++) {
-            trail.record(new Vector2D(i, 0));
+            trail.record(new Vector3D(i, 0));
         }
         assertEquals(3, trail.size());
         assertEquals(3.0, trail.getPoints().get(0).getX());
@@ -41,7 +41,7 @@ public class TrailTest {
     @Test
     public void clearTest() {
         Trail trail = new Trail();
-        trail.record(new Vector2D(1, 0));
+        trail.record(new Vector3D(1, 0));
         trail.clear();
         assertEquals(0, trail.size());
         assertTrue(trail.getPoints().isEmpty());
@@ -50,7 +50,7 @@ public class TrailTest {
     @Test
     public void getPointsIsACopyTest() {
         Trail trail = new Trail();
-        trail.record(new Vector2D(1, 0));
+        trail.record(new Vector3D(1, 0));
         trail.getPoints().clear();
         assertEquals(1, trail.size());
     }

@@ -20,7 +20,7 @@ public class PhysicsEngine {
         this.integrator.step(body, ship, dt);
     }
 
-    public void update(Body body, Body ship, Vector2D thrust, double dt) {
+    public void update(Body body, Body ship, Vector3D thrust, double dt) {
         this.integrator.step(body, ship, thrust, dt);
     }
 
@@ -29,11 +29,11 @@ public class PhysicsEngine {
      * @return for each ship, the index of the body it hit, or -1
      */
     public int[] updateSystem(List<? extends Body> bodies, double[] radii, List<? extends Body> ships,
-            Map<? extends Body, Vector2D> thrusts, double dt) {
+            Map<? extends Body, Vector3D> thrusts, double dt) {
         return this.integrator.stepSystem(bodies, radii, ships, thrusts, dt);
     }
 
-    public void updateAll(List<? extends Body> bodies, Map<? extends Body, Vector2D> thrusts, double dt) {
+    public void updateAll(List<? extends Body> bodies, Map<? extends Body, Vector3D> thrusts, double dt) {
         this.integrator.stepAll(bodies, thrusts, dt);
     }
 }

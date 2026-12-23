@@ -118,7 +118,7 @@ public final class MathSheet {
         double v = orbit.getSpeed();
         double energy = orbit.getSpecificEnergy();
         double h = body.getPosition().subtract(central.getPosition())
-                .cross(body.getVelocity().subtract(central.getVelocity()));
+                .crossZ(body.getVelocity().subtract(central.getVelocity()));
         lines.add(String.format("μ = G M_%s = %s m³/s²", central.getName(), num(mu)));
         lines.add(String.format("r = |r_%s − r_%s| = %s km", what, central.getName(), km(r)));
         lines.add(String.format("v = |v_%s − v_%s| = %s m/s", what, central.getName(), num(v)));

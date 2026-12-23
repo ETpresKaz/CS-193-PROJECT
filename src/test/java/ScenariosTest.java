@@ -101,8 +101,8 @@ public class ScenariosTest {
         assertSame(earth, simulation.getReferenceBody(simulation.getShips().get(2)));
         assertSame(moon, simulation.getReferenceBody(simulation.getShips().get(3)));
         // the two low orbit ships start on opposite sides of Earth
-        Vector2D a = simulation.getShips().get(0).getPosition().subtract(earth.getPosition());
-        Vector2D b = simulation.getShips().get(1).getPosition().subtract(earth.getPosition());
+        Vector3D a = simulation.getShips().get(0).getPosition().subtract(earth.getPosition());
+        Vector3D b = simulation.getShips().get(1).getPosition().subtract(earth.getPosition());
         assertEquals(0.0, a.add(b).magnitude(), 1e-3);
     }
 

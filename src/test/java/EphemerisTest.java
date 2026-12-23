@@ -10,9 +10,9 @@ import static org.junit.jupiter.api.Assertions.*;
  */
 public class EphemerisTest {
 
-    private static Vector2D barycenter(CelestialBody... bodies) {
+    private static Vector3D barycenter(CelestialBody... bodies) {
         double mass = 0;
-        Vector2D sum = new Vector2D(0, 0);
+        Vector3D sum = new Vector3D(0, 0);
         for (CelestialBody body : bodies) {
             mass += body.getMass();
             sum = sum.add(body.getPosition().scale(body.getMass()));
@@ -91,8 +91,8 @@ public class EphemerisTest {
         assertEquals(Ephemeris.MAX_SAMPLE_INTERVAL > jupiter.getSampleInterval(), true);
         // Io keeps going round Jupiter in the forecast
         double t = 1.769 * 86400;
-        Vector2D start = jupiter.positionAt(1, 0).subtract(jupiter.positionAt(0, 0));
-        Vector2D later = jupiter.positionAt(1, t).subtract(jupiter.positionAt(0, t));
+        Vector3D start = jupiter.positionAt(1, 0).subtract(jupiter.positionAt(0, 0));
+        Vector3D later = jupiter.positionAt(1, t).subtract(jupiter.positionAt(0, t));
         assertEquals(0, start.distanceTo(later), 2_000_000);
     }
 }

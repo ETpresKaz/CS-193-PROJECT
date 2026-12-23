@@ -16,7 +16,7 @@ public class Camera {
     private final double viewportWidth;
     private final double viewportHeight;
     private double zoom;
-    private Vector2D center;
+    private Vector3D center;
 
     public Camera(double scale, double viewportWidth, double viewportHeight) {
         if (scale <= 0) {
@@ -29,7 +29,7 @@ public class Camera {
         this.viewportWidth = viewportWidth;
         this.viewportHeight = viewportHeight;
         this.zoom = 1.0;
-        this.center = new Vector2D(0, 0);
+        this.center = new Vector3D(0, 0);
     }
 
     public double worldToScreenX(double worldX) {
@@ -43,7 +43,7 @@ public class Camera {
     /**
      * @return whether a world point is inside the view, with a margin in pixels
      */
-    public boolean isOnScreen(Vector2D world, double marginPixels) {
+    public boolean isOnScreen(Vector3D world, double marginPixels) {
         double x = worldToScreenX(world.getX());
         double y = worldToScreenY(world.getY());
         return x >= -marginPixels && x <= viewportWidth + marginPixels
@@ -88,11 +88,11 @@ public class Camera {
         this.zoom = 1.0;
     }
 
-    public Vector2D getCenter() {
+    public Vector3D getCenter() {
         return this.center;
     }
 
-    public void setCenter(Vector2D center) {
+    public void setCenter(Vector3D center) {
         if (center == null) {
             throw new IllegalArgumentException("Center cannot be null");
         }

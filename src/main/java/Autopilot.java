@@ -310,22 +310,22 @@ public abstract class Autopilot {
      * @param vInf speed relative to the body once free of it
      * @param waiting what the status line says while counting down
      */
-    protected void waitForEscapePoint(CelestialBody body, Vector2D direction, double vInf, String waiting) {
+    protected void waitForEscapePoint(CelestialBody body, Vector3D direction, double vInf, String waiting) {
         double bodyMu = Constants.GRAVITATIONAL_CONSTANT * body.getMass();
-        Vector2D r = ship.getPosition().subtract(body.getPosition());
-        Vector2D v = ship.getVelocity().subtract(body.getVelocity());
-        double orbitDirection = r.cross(v) >= 0 ? 1.0 : -1.0;
+        Vector3D r = ship.getPosition().subtract(body.getPosition());
+        Vector3D v = ship.getVelocity().subtract(body.getVelocity());
+        double orbitDirection = r.crossZ(v) >= 0 ? 1.0 : -1.0;
         double escapeSpeed = Math.sqrt(vInf * vInf + 2 * bodyMu / r.magnitude());
         double deltaV = escapeSpeed - v.magnitude();
         double eccentricity = 1 + r.magnitude() * vInf * vInf / bodyMu;
         double asymptoteAngle = Math.acos(-1.0 / eccentricity);
 
-        Vector2D burnPoint = direction.rotate(-orbitDirection * asymptoteAngle);
-        double angleToGo = orbitDirection * Math.atan2(r.cross(burnPoint), r.dot(burnPoint));
+        Vector3D burnPoint = direction.rotateAboutZ(-orbitDirection * asymptoteAngle);
+        double angleToGo = orbitDirection * Math.atan2(r.crossZ(burnPoint), r.dot(burnPoint));
         if (angleToGo < 0) {
             angleToGo += 2 * Math.PI;
         }
-        double angularRate = Math.abs(r.cross(v)) / r.magnitudeSquared();
+        double angularRate = Math.abs(r.crossZ(v)) / r.magnitudeSquared();
         double startIn = angleToGo / angularRate - Spacecraft.burnDuration(deltaV) / 2;
         remainingSimTime = Math.max(0, startIn);
         nextEventIn = remainingSimTime;
@@ -693,7 +693,7 @@ public abstract class Autopilot {
         if (mission != Mission.CHANGE_ALTITUDE && around != null && around != simulation.getCentralBody()) {
             // flying to a moon: step the moons finely enough to know where it will be to within a km
             // (Enceladus goes round Saturn in 33 hours; at 300 s steps it drifts 70 km in a day)
-            Vector2D r = destination.getPosition().subtract(around.getPosition());
+            Vector3D r = destination.getPosition().subtract(around.getPosition());
             double mu = Constants.GRAVITATIONAL_CONSTANT * (around.getMass() + destination.getMass());
             double period = 2 * Math.PI * Math.sqrt(Math.pow(r.magnitude(), 3) / mu);
             step = Math.min(step, Math.max(BURN_TIME_STEP, period / MOON_STEPS_PER_ORBIT));

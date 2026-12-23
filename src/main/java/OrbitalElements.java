@@ -32,17 +32,17 @@ public final class OrbitalElements {
     private final double period;
     private final double timeToPeriapsis;
 
-    private OrbitalElements(double mu, Vector2D relativePosition, Vector2D relativeVelocity) {
+    private OrbitalElements(double mu, Vector3D relativePosition, Vector3D relativeVelocity) {
         this.mu = mu;
         this.radius = relativePosition.magnitude();
         this.speed = relativeVelocity.magnitude();
         double speedSquared = relativeVelocity.magnitudeSquared();
         this.specificEnergy = speedSquared / 2.0 - mu / radius;
-        Vector2D eccentricityVector = relativePosition.scale(speedSquared - mu / radius)
+        Vector3D eccentricityVector = relativePosition.scale(speedSquared - mu / radius)
                 .subtract(relativeVelocity.scale(relativePosition.dot(relativeVelocity)))
                 .scale(1.0 / mu);
         this.eccentricity = eccentricityVector.magnitude();
-        double angularMomentum = relativePosition.cross(relativeVelocity);
+        double angularMomentum = relativePosition.crossZ(relativeVelocity);
         double hSquaredOverMu = angularMomentum * angularMomentum / mu;
         this.periapsis = hSquaredOverMu / (1.0 + eccentricity);
         if (specificEnergy < 0) {
@@ -90,11 +90,11 @@ public final class OrbitalElements {
         if (body == null || central == null) {
             throw new IllegalArgumentException("Body cannot be null");
         }
-        Vector2D relativePosition = body.getPosition().subtract(central.getPosition());
+        Vector3D relativePosition = body.getPosition().subtract(central.getPosition());
         if (relativePosition.magnitudeSquared() == 0) {
             throw new IllegalArgumentException("Body and central body cannot occupy the same position");
         }
-        Vector2D relativeVelocity = body.getVelocity().subtract(central.getVelocity());
+        Vector3D relativeVelocity = body.getVelocity().subtract(central.getVelocity());
         double mu = Constants.GRAVITATIONAL_CONSTANT * central.getMass();
         return new OrbitalElements(mu, relativePosition, relativeVelocity);
     }

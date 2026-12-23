@@ -44,9 +44,9 @@ final class MoonAutopilot extends Autopilot {
      */
     private static double sideOf(Simulation simulation, CelestialBody moon) {
         CelestialBody planet = simulation.getParent(moon);
-        Vector2D moonR = moon.getPosition().subtract(planet.getPosition());
-        Vector2D moonV = moon.getVelocity().subtract(planet.getVelocity());
-        return moonR.cross(moonV) >= 0 ? 1.0 : -1.0;
+        Vector3D moonR = moon.getPosition().subtract(planet.getPosition());
+        Vector3D moonV = moon.getVelocity().subtract(planet.getVelocity());
+        return moonR.crossZ(moonV) >= 0 ? 1.0 : -1.0;
     }
 
     // ---------- whether it can go ----------
@@ -138,7 +138,7 @@ final class MoonAutopilot extends Autopilot {
             waitForLaunchWindow();
         } else {
             // backwards along the moon's path, so the ship falls toward the planet
-            Vector2D backwards = moon.getVelocity().subtract(planet.getVelocity()).normalize().negate();
+            Vector3D backwards = moon.getVelocity().subtract(planet.getVelocity()).normalize().negate();
             waitForEscapePoint(moon, backwards, returnArrivalSpeed(), "waiting for departure point");
         }
     }
@@ -198,7 +198,7 @@ final class MoonAutopilot extends Autopilot {
     @Override
     protected void onCoastStart() {
         TrajectoryPredictor.Prediction prediction = TrajectoryPredictor.predict(simulation, ship, 7 * 86400,
-                TrajectoryPredictor.DEFAULT_MAX_STEPS, new Vector2D(0, 0));
+                TrajectoryPredictor.DEFAULT_MAX_STEPS, new Vector3D(0, 0));
         expectedCaptureTime = simulation.getSimulationTime() + prediction.getClosestApproachTime(destination);
     }
 

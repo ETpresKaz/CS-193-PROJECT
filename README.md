@@ -9,7 +9,7 @@ I find space very fascinating, and I want to explore how computer science inters
 ## How It Works
 
 1. Math and Data
-- Vector2D is an immutable 2D vector with many opperations.
+- Vector3D is an immutable 3D vector with many operations. The simulation still runs in the flat xy plane (z = 0) for now.
 - Body is a class that holds a name, mass, position, velocity, and acceleration.
 - CelestialBody extends Body, adding a radius.
 - Spacecraft extends Body, adding a BurnMode and a heading. The heading stays fixed in space and only changes when the ship burns.

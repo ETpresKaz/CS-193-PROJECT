@@ -20,7 +20,7 @@ public class Trail {
     public static final double DEFAULT_SPACING_FRACTION = 0.01;
     private final int capacity;
     private final double spacingFraction;
-    private final Deque<Vector2D> points;
+    private final Deque<Vector3D> points;
 
     public Trail() {
         this(DEFAULT_CAPACITY, DEFAULT_SPACING_FRACTION);
@@ -42,11 +42,11 @@ public class Trail {
      * Records an offset from the reference body if it is far enough from the last one.
      * @return true if the point was kept
      */
-    public boolean record(Vector2D offset) {
+    public boolean record(Vector3D offset) {
         if (offset == null) {
             throw new IllegalArgumentException("Offset cannot be null");
         }
-        Vector2D last = points.peekLast();
+        Vector3D last = points.peekLast();
         if (last != null && last.distanceTo(offset) < spacingFraction * offset.magnitude()) {
             return false;
         }
@@ -65,7 +65,7 @@ public class Trail {
         return points.size();
     }
 
-    public List<Vector2D> getPoints() {
+    public List<Vector3D> getPoints() {
         return new ArrayList<>(points);
     }
 }

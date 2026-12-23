@@ -14,8 +14,8 @@ public class GravityTest {
         return new Body(
             name,
             mass,
-            new Vector2D(x, y),
-            new Vector2D(0, 0)
+            new Vector3D(x, y),
+            new Vector3D(0, 0)
         );
     }
 
@@ -25,8 +25,8 @@ public class GravityTest {
         Body a = createBody("A", EARTH_MASS, 0, 0);
         Body b = createBody("B", EARTH_MASS, 2 * EARTH_RADIUS, 0);
         Body target = createBody("Target", SPACECRAFT_MASS, EARTH_RADIUS, EARTH_RADIUS);
-        Vector2D expected = Gravity.calculateAcceleration(a, target).add(Gravity.calculateAcceleration(b, target));
-        Vector2D total = Gravity.totalAcceleration(target, java.util.List.of(a, b, target));
+        Vector3D expected = Gravity.calculateAcceleration(a, target).add(Gravity.calculateAcceleration(b, target));
+        Vector3D total = Gravity.totalAcceleration(target, java.util.List.of(a, b, target));
         assertEquals(expected.getX(), total.getX(), EPSILON);
         assertEquals(expected.getY(), total.getY(), EPSILON);
         // symmetric: sideways pulls cancel
@@ -36,7 +36,7 @@ public class GravityTest {
     @Test
     public void testTotalAccelerationOnlySelfIsZero() {
         Body target = createBody("Target", SPACECRAFT_MASS, 0, 0);
-        Vector2D total = Gravity.totalAcceleration(target, java.util.List.of(target));
+        Vector3D total = Gravity.totalAcceleration(target, java.util.List.of(target));
         assertEquals(0.0, total.magnitude(), 0.0);
     }
 
@@ -53,7 +53,7 @@ public class GravityTest {
         Body earth = createBody("Earth", EARTH_MASS, 0, 0);
         Body spacecraft = createBody("Spacecraft", SPACECRAFT_MASS, EARTH_RADIUS, 0);
 
-        Vector2D acceleration = Gravity.calculateAcceleration(earth, spacecraft);
+        Vector3D acceleration = Gravity.calculateAcceleration(earth, spacecraft);
 
         double expected = Constants.GRAVITATIONAL_CONSTANT * EARTH_MASS / (EARTH_RADIUS * EARTH_RADIUS);
 
@@ -68,7 +68,7 @@ public class GravityTest {
         Body planet = createBody("Planet", EARTH_MASS, 1000, 0);
         Body spacecraft = createBody("Spacecraft", SPACECRAFT_MASS, 0, 0);
 
-        Vector2D acceleration = Gravity.calculateAcceleration(planet, spacecraft);
+        Vector3D acceleration = Gravity.calculateAcceleration(planet, spacecraft);
 
         assertTrue(acceleration.getX() > 0);
         assertEquals(0.0, acceleration.getY(), EPSILON);
@@ -80,7 +80,7 @@ public class GravityTest {
         Body planet = createBody("Planet", EARTH_MASS, 0, 0);
         Body spacecraft = createBody("Spacecraft", SPACECRAFT_MASS, 1000, 0);
 
-        Vector2D acceleration = Gravity.calculateAcceleration(planet, spacecraft);
+        Vector3D acceleration = Gravity.calculateAcceleration(planet, spacecraft);
 
         assertTrue(acceleration.getX() < 0);
         assertEquals(0.0, acceleration.getY(), EPSILON);
@@ -92,7 +92,7 @@ public class GravityTest {
         Body planet = createBody("Planet", EARTH_MASS, 0, 1000);
         Body spacecraft = createBody("Spacecraft", SPACECRAFT_MASS, 0, 0);
 
-        Vector2D acceleration = Gravity.calculateAcceleration(planet, spacecraft);
+        Vector3D acceleration = Gravity.calculateAcceleration(planet, spacecraft);
 
         assertEquals(0.0, acceleration.getX(), EPSILON);
         assertTrue(acceleration.getY() > 0);
@@ -104,7 +104,7 @@ public class GravityTest {
         Body planet = createBody("Planet", EARTH_MASS, 0, 0);
         Body spacecraft = createBody("Spacecraft", SPACECRAFT_MASS, 0, 1000);
 
-        Vector2D acceleration = Gravity.calculateAcceleration(planet, spacecraft);
+        Vector3D acceleration = Gravity.calculateAcceleration(planet, spacecraft);
 
         assertEquals(0.0, acceleration.getX(), EPSILON);
         assertTrue(acceleration.getY() < 0);
@@ -116,7 +116,7 @@ public class GravityTest {
         Body planet = createBody("Planet", EARTH_MASS, 0, 0);
         Body spacecraft = createBody("Spacecraft", SPACECRAFT_MASS, 1000, 1000);
 
-        Vector2D acceleration = Gravity.calculateAcceleration(planet, spacecraft);
+        Vector3D acceleration = Gravity.calculateAcceleration(planet, spacecraft);
 
         assertTrue(acceleration.getX() < 0);
         assertTrue(acceleration.getY() < 0);
@@ -133,8 +133,8 @@ public class GravityTest {
         Body spacecraft1 = createBody("Spacecraft1", SPACECRAFT_MASS, 1000, 0);
         Body spacecraft2 = createBody("Spacecraft2", SPACECRAFT_MASS, 2000, 0);
 
-        Vector2D acceleration1 = Gravity.calculateAcceleration(planet, spacecraft1);
-        Vector2D acceleration2 = Gravity.calculateAcceleration(planet, spacecraft2);
+        Vector3D acceleration1 = Gravity.calculateAcceleration(planet, spacecraft1);
+        Vector3D acceleration2 = Gravity.calculateAcceleration(planet, spacecraft2);
 
         assertEquals(
             acceleration1.magnitude() / 4.0,
@@ -151,8 +151,8 @@ public class GravityTest {
         Body spacecraft1 = createBody("Spacecraft1", SPACECRAFT_MASS, 1000, 0);
         Body spacecraft2 = createBody("Spacecraft2", SPACECRAFT_MASS, 3000, 0);
 
-        Vector2D acceleration1 = Gravity.calculateAcceleration(planet, spacecraft1);
-        Vector2D acceleration2 = Gravity.calculateAcceleration(planet, spacecraft2);
+        Vector3D acceleration1 = Gravity.calculateAcceleration(planet, spacecraft1);
+        Vector3D acceleration2 = Gravity.calculateAcceleration(planet, spacecraft2);
 
         assertEquals(
             acceleration1.magnitude() / 9.0,
@@ -169,8 +169,8 @@ public class GravityTest {
 
         Body spacecraft = createBody("Spacecraft", SPACECRAFT_MASS, 1000, 0);
 
-        Vector2D acceleration1 = Gravity.calculateAcceleration(planet1, spacecraft);
-        Vector2D acceleration2 = Gravity.calculateAcceleration(planet2, spacecraft);
+        Vector3D acceleration1 = Gravity.calculateAcceleration(planet1, spacecraft);
+        Vector3D acceleration2 = Gravity.calculateAcceleration(planet2, spacecraft);
 
         assertEquals(
             acceleration1.magnitude() * 2.0,
@@ -187,8 +187,8 @@ public class GravityTest {
         Body lightSpacecraft = createBody("Light", 100, 1000, 0);
         Body heavySpacecraft = createBody("Heavy", 100000, 1000, 0);
 
-        Vector2D lightAcceleration = Gravity.calculateAcceleration(planet, lightSpacecraft);
-        Vector2D heavyAcceleration = Gravity.calculateAcceleration(planet, heavySpacecraft);
+        Vector3D lightAcceleration = Gravity.calculateAcceleration(planet, lightSpacecraft);
+        Vector3D heavyAcceleration = Gravity.calculateAcceleration(planet, heavySpacecraft);
 
         assertEquals(lightAcceleration.getX(), heavyAcceleration.getX(), EPSILON);
         assertEquals(lightAcceleration.getY(), heavyAcceleration.getY(), EPSILON);
@@ -200,7 +200,7 @@ public class GravityTest {
         Body planet = createBody("Planet", EARTH_MASS, 5000, 5000);
         Body spacecraft = createBody("Spacecraft", SPACECRAFT_MASS, 6000, 5000);
 
-        Vector2D acceleration = Gravity.calculateAcceleration(planet, spacecraft);
+        Vector3D acceleration = Gravity.calculateAcceleration(planet, spacecraft);
 
         assertTrue(acceleration.getX() < 0);
         assertEquals(0.0, acceleration.getY(), EPSILON);

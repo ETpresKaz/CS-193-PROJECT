@@ -328,9 +328,9 @@ public final class TransferPlanner {
                 captureAltitude / 1000), false));
         lines.add(new Line(String.format("Total:     %,.1f m/s", Math.abs(plan.getDepartureDeltaV()) + plan.getCaptureDeltaV()), false));
         double mu = mu(from);
-        Vector2D moonR = moon.getPosition().subtract(from.getPosition());
-        Vector2D moonV = moon.getVelocity().subtract(from.getVelocity());
-        double moonRate = Math.abs(moonR.cross(moonV)) / moonR.magnitudeSquared();
+        Vector3D moonR = moon.getPosition().subtract(from.getPosition());
+        Vector3D moonV = moon.getVelocity().subtract(from.getVelocity());
+        double moonRate = Math.abs(moonR.crossZ(moonV)) / moonR.magnitudeSquared();
         HohmannTransfer transfer = plan.getTransfer();
         double r1 = transfer.getStartRadius();
         double r2 = plan.getTargetApoapsis();

@@ -138,10 +138,10 @@ public final class Scenarios {
         if (r <= body.getRadius()) {
             throw new IllegalArgumentException("Altitude must be above the surface");
         }
-        Vector2D direction = new Vector2D(Math.cos(angle), Math.sin(angle));
+        Vector3D direction = new Vector3D(Math.cos(angle), Math.sin(angle));
         double speed = Math.sqrt(Constants.GRAVITATIONAL_CONSTANT * body.getMass() / r);
         return new Spacecraft(name, SHIP_MASS, body.getPosition().add(direction.scale(r)),
-                body.getVelocity().add(direction.rotate(Math.PI / 2).scale(speed)));
+                body.getVelocity().add(direction.rotateAboutZ(Math.PI / 2).scale(speed)));
     }
 
     private static CelestialBody find(List<CelestialBody> world, String name) {

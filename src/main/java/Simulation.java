@@ -49,7 +49,7 @@ public class Simulation {
         private CelestialBody referenceBody;
         private CelestialBody crashedInto;
         // where the wreck sits relative to the body it hit, so it rides along with it
-        private Vector2D crashOffset;
+        private Vector3D crashOffset;
     }
 
     public Simulation(CelestialBody centralBody, Spacecraft ship, double timeStep) {
@@ -126,7 +126,7 @@ public class Simulation {
      * Puts a ship (crashed or not) at a new position and velocity, with the engine
      * off and a fresh trail, as if it had just been launched there.
      */
-    public void relaunch(Spacecraft ship, Vector2D position, Vector2D velocity) {
+    public void relaunch(Spacecraft ship, Vector3D position, Vector3D velocity) {
         ShipState state = state(ship);
         if (position == null || velocity == null) {
             throw new IllegalArgumentException("Position and velocity cannot be null");
@@ -240,13 +240,13 @@ public class Simulation {
             return;
         }
         List<Spacecraft> moving = new ArrayList<>();
-        Map<Spacecraft, Vector2D> thrusts = new IdentityHashMap<>();
+        Map<Spacecraft, Vector3D> thrusts = new IdentityHashMap<>();
         for (Spacecraft ship : ships) {
             ShipState state = shipStates.get(ship);
             if (state.crashedInto != null) {
                 continue;
             }
-            Vector2D thrust = ship.getThrustAcceleration(
+            Vector3D thrust = ship.getThrustAcceleration(
                     ship.getBurnReference() != null ? ship.getBurnReference() : state.referenceBody);
             // the ship only rotates when it burns: point the nose along the thrust
             ship.setHeading(thrust);
@@ -255,7 +255,7 @@ public class Simulation {
         }
         // planets and moons move together; each ship then takes as many short steps as its orbit needs
         physicsEngine.updateSystem(celestialBodies, radii, moving, thrusts, timeStep);
-        for (Map.Entry<Spacecraft, Vector2D> entry : thrusts.entrySet()) {
+        for (Map.Entry<Spacecraft, Vector3D> entry : thrusts.entrySet()) {
             entry.getKey().recordDeltaV(entry.getValue().magnitude() * timeStep);
         }
         simulationTime += timeStep;
@@ -350,12 +350,12 @@ public class Simulation {
                 continue;
             }
             for (CelestialBody body : celestialBodies) {
-                Vector2D offset = ship.getPosition().subtract(body.getPosition());
+                Vector3D offset = ship.getPosition().subtract(body.getPosition());
                 if (offset.magnitude() <= body.getRadius()) {
                     state.crashedInto = body;
                     // rest the wreck on the surface where it came down
                     state.crashOffset = offset.magnitudeSquared() == 0
-                            ? new Vector2D(body.getRadius(), 0) : offset.normalize().scale(body.getRadius());
+                            ? new Vector3D(body.getRadius(), 0) : offset.normalize().scale(body.getRadius());
                     ship.setPosition(body.getPosition().add(state.crashOffset));
                     ship.setVelocity(body.getVelocity());
                     ship.setBurnMode(BurnMode.NONE);

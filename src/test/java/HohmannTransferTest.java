@@ -101,7 +101,7 @@ public class HohmannTransferTest {
     }
 
     private void burnPrograde(Spacecraft ship, Body central, double deltaV) {
-        Vector2D relative = ship.getVelocity().subtract(central.getVelocity());
+        Vector3D relative = ship.getVelocity().subtract(central.getVelocity());
         ship.setVelocity(ship.getVelocity().add(relative.normalize().scale(deltaV)));
     }
 }

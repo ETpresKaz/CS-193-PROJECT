@@ -12,10 +12,10 @@ import java.util.Map;
 public class Integrator {
 
     public void step(Body body, Body ship, double dt) {
-        step(body, ship, new Vector2D(0, 0), dt);
+        step(body, ship, new Vector3D(0, 0), dt);
     }
 
-    public void step(Body body, Body ship, Vector2D thrust, double dt) {
+    public void step(Body body, Body ship, Vector3D thrust, double dt) {
         if (body == null || ship == null) {
             throw new IllegalArgumentException("Body and ship cannot be null");
         }
@@ -25,14 +25,14 @@ public class Integrator {
         if (dt <= 0) {
             throw new IllegalArgumentException("Time step must be positive");
         }
-        Vector2D oldAcceleration = Gravity.calculateAcceleration(body, ship).add(thrust);
+        Vector3D oldAcceleration = Gravity.calculateAcceleration(body, ship).add(thrust);
         // velocity verlet
         // s_new = s_old + v_old * dt + 1/2 * a_old * dt^2
-        Vector2D newPosition = ship.getPosition().add(ship.getVelocity().scale(dt)).add(oldAcceleration.scale(0.5 * dt * dt));
+        Vector3D newPosition = ship.getPosition().add(ship.getVelocity().scale(dt)).add(oldAcceleration.scale(0.5 * dt * dt));
         ship.setPosition(newPosition);
-        Vector2D newAcceleration = Gravity.calculateAcceleration(body, ship).add(thrust);
-        Vector2D averageAcceleration = oldAcceleration.add(newAcceleration).scale(0.5);
-        Vector2D newVelocity = ship.getVelocity().add(averageAcceleration.scale(dt));
+        Vector3D newAcceleration = Gravity.calculateAcceleration(body, ship).add(thrust);
+        Vector3D averageAcceleration = oldAcceleration.add(newAcceleration).scale(0.5);
+        Vector3D newVelocity = ship.getVelocity().add(averageAcceleration.scale(dt));
         ship.setVelocity(newVelocity);
         ship.setAcceleration(newAcceleration);
     }
@@ -47,7 +47,7 @@ public class Integrator {
      * @param thrusts extra (non-gravity) acceleration per body, missing bodies get none; may be null
      * @param dt time step in seconds
      */
-    public void stepAll(List<? extends Body> bodies, Map<? extends Body, Vector2D> thrusts, double dt) {
+    public void stepAll(List<? extends Body> bodies, Map<? extends Body, Vector3D> thrusts, double dt) {
         if (bodies == null) {
             throw new IllegalArgumentException("Body list cannot be null");
         }
@@ -72,7 +72,7 @@ public class Integrator {
             vx[i] = body.getVelocity().getX();
             vy[i] = body.getVelocity().getY();
             gm[i] = Constants.GRAVITATIONAL_CONSTANT * body.getMass();
-            Vector2D thrust = thrusts == null ? null : thrusts.get(body);
+            Vector3D thrust = thrusts == null ? null : thrusts.get(body);
             if (thrust != null) {
                 extraX[i] = thrust.getX();
                 extraY[i] = thrust.getY();
@@ -98,9 +98,9 @@ public class Integrator {
             vx[i] += 0.5 * (oldAx[i] + newAx[i]) * dt;
             vy[i] += 0.5 * (oldAy[i] + newAy[i]) * dt;
             Body body = bodies.get(i);
-            body.setPosition(new Vector2D(x[i], y[i]));
-            body.setVelocity(new Vector2D(vx[i], vy[i]));
-            body.setAcceleration(new Vector2D(newAx[i], newAy[i]));
+            body.setPosition(new Vector3D(x[i], y[i]));
+            body.setVelocity(new Vector3D(vx[i], vy[i]));
+            body.setAcceleration(new Vector3D(newAx[i], newAy[i]));
         }
     }
 
@@ -130,7 +130,7 @@ public class Integrator {
      * @return for each ship, the index of the body it hit, or -1
      */
     public int[] stepSystem(List<? extends Body> bodies, double[] radii, List<? extends Body> ships,
-            Map<? extends Body, Vector2D> thrusts, double dt) {
+            Map<? extends Body, Vector3D> thrusts, double dt) {
         if (bodies == null || ships == null || radii == null || radii.length != bodies.size()) {
             throw new IllegalArgumentException("Bodies, radii and ships must be given, one radius per body");
         }
@@ -156,7 +156,7 @@ public class Integrator {
         int[] hits = new int[ships.size()];
         for (int k = 0; k < ships.size(); k++) {
             Body ship = ships.get(k);
-            Vector2D thrust = thrusts == null ? null : thrusts.get(ship);
+            Vector3D thrust = thrusts == null ? null : thrusts.get(ship);
             hits[k] = paths.moveShip(ship, thrust == null ? 0 : thrust.getX(), thrust == null ? 0 : thrust.getY());
         }
         return hits;
@@ -275,9 +275,9 @@ public class Integrator {
                 x += x1[crashed] - px[crashed];
                 y += y1[crashed] - py[crashed];
             }
-            ship.setPosition(new Vector2D(x, y));
-            ship.setVelocity(new Vector2D(vx, vy));
-            ship.setAcceleration(new Vector2D(oldAx, oldAy));
+            ship.setPosition(new Vector3D(x, y));
+            ship.setVelocity(new Vector3D(vx, vy));
+            ship.setAcceleration(new Vector3D(oldAx, oldAy));
             return crashed;
         }
     }

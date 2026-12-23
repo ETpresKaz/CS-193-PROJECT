@@ -8,10 +8,10 @@
 
 public class Spacecraft extends Body {
     public static final double THRUST_ACCELERATION = 10.0;
-    private static final Vector2D DEFAULT_HEADING = new Vector2D(0, 1);
+    private static final Vector3D DEFAULT_HEADING = new Vector3D(0, 1);
     private BurnMode burnMode = BurnMode.NONE;
     // unit vector the nose points along; stays fixed in space until a burn turns the ship
-    private Vector2D heading;
+    private Vector3D heading;
     // delta-v spent over the whole flight, and in the current (or most recent) burn
     private double totalDeltaV = 0.0;
     private double burnDeltaV = 0.0;
@@ -20,7 +20,7 @@ public class Spacecraft extends Body {
     // the body burns are measured against, if not the one the ship is orbiting
     private CelestialBody burnReference;
 
-    public Spacecraft(String name, double mass, Vector2D position, Vector2D velocity) {
+    public Spacecraft(String name, double mass, Vector3D position, Vector3D velocity) {
         super(name, mass, position, velocity);
         // start pointed along the initial velocity, or straight up if not moving
         this.heading = velocity.magnitudeSquared() == 0 ? DEFAULT_HEADING : velocity.normalize();
@@ -31,14 +31,14 @@ public class Spacecraft extends Body {
         this.heading = DEFAULT_HEADING;
     }
 
-    public Vector2D getHeading() {
+    public Vector3D getHeading() {
         return heading;
     }
 
     /**
      * Points the ship along a direction. The direction is normalized; a zero vector is ignored.
      */
-    public void setHeading(Vector2D direction) {
+    public void setHeading(Vector3D direction) {
         if (direction == null) {
             throw new IllegalArgumentException("Heading cannot be null");
         }
@@ -100,19 +100,19 @@ public class Spacecraft extends Body {
         return Math.abs(deltaV) / THRUST_ACCELERATION;
     }
 
-    public Vector2D getThrustAcceleration(Body planet) {
+    public Vector3D getThrustAcceleration(Body planet) {
         if (planet == null) {
             throw new IllegalArgumentException("Planet cannot be null");
         }
         if (burnMode == BurnMode.NONE) {
-            return new Vector2D(0, 0);
+            return new Vector3D(0, 0);
         }
-        Vector2D direction;
+        Vector3D direction;
         if (burnMode == BurnMode.PROGRADE || burnMode == BurnMode.RETROGRADE) {
             // prograde is measured against the body being orbited, which may itself be moving
-            Vector2D relativeVelocity = getVelocity().subtract(planet.getVelocity());
+            Vector3D relativeVelocity = getVelocity().subtract(planet.getVelocity());
             if (relativeVelocity.magnitude() == 0) {
-                return new Vector2D(0, 0);
+                return new Vector3D(0, 0);
             }
             direction = relativeVelocity.normalize();
         } else {

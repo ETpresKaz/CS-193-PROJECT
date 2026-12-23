@@ -95,7 +95,7 @@ final class SiblingAutopilot extends Autopilot {
             return;
         }
         CelestialBody parent = simulation.getParent(origin);
-        Vector2D along = origin.getVelocity().subtract(parent.getVelocity()).normalize();
+        Vector3D along = origin.getVelocity().subtract(parent.getVelocity()).normalize();
         waitForEscapePoint(origin, window.outward() ? along : along.negate(), window.vInfinityOut(), "lining up to escape");
     }
 

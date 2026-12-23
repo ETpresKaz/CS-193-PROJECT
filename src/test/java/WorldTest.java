@@ -21,7 +21,7 @@ public class WorldTest {
         List<CelestialBody> world = World.loadDefault();
         CelestialBody earth = world.stream().filter(b -> b.getName().equals("Earth")).findFirst().orElseThrow();
         // a ship parked far from everything, since a simulation needs one
-        Spacecraft ship = new Spacecraft("Probe", 1, earth.getPosition().add(new Vector2D(0, 5e10)), earth.getVelocity());
+        Spacecraft ship = new Spacecraft("Probe", 1, earth.getPosition().add(new Vector3D(0, 5e10)), earth.getVelocity());
         return new Simulation(world, ship, 60.0);
     }
 
@@ -95,10 +95,10 @@ public class WorldTest {
     @Test
     public void zeroTotalMomentumTest() {
         Simulation simulation = solarSystem();
-        Vector2D momentum = new Vector2D(0, 0);
+        Vector3D momentum = new Vector3D(0, 0);
         double largest = 0;
         for (Body body : simulation.getCelestialBodies()) {
-            Vector2D p = body.getVelocity().scale(body.getMass());
+            Vector3D p = body.getVelocity().scale(body.getMass());
             momentum = momentum.add(p);
             largest = Math.max(largest, p.magnitude());
         }
@@ -118,9 +118,9 @@ public class WorldTest {
     }
 
     private double spin(Simulation simulation, String body, String parent) {
-        Vector2D r = simulation.getBody(body).getPosition().subtract(simulation.getBody(parent).getPosition());
-        Vector2D v = simulation.getBody(body).getVelocity().subtract(simulation.getBody(parent).getVelocity());
-        return r.cross(v);
+        Vector3D r = simulation.getBody(body).getPosition().subtract(simulation.getBody(parent).getPosition());
+        Vector3D v = simulation.getBody(body).getVelocity().subtract(simulation.getBody(parent).getVelocity());
+        return r.crossZ(v);
     }
 
     @Test
@@ -128,13 +128,13 @@ public class WorldTest {
         // one sidereal year (365.256 days) later Earth is back where it started
         Simulation simulation = solarSystem();
         simulation.setTimeStep(3600);
-        Vector2D start = simulation.getBody("Earth").getPosition().subtract(simulation.getBody("Sun").getPosition());
+        Vector3D start = simulation.getBody("Earth").getPosition().subtract(simulation.getBody("Sun").getPosition());
         simulation.start();
         int steps = (int) Math.round(365.256 * 24);
         for (int i = 0; i < steps; i++) {
             simulation.update();
         }
-        Vector2D end = simulation.getBody("Earth").getPosition().subtract(simulation.getBody("Sun").getPosition());
+        Vector3D end = simulation.getBody("Earth").getPosition().subtract(simulation.getBody("Sun").getPosition());
         // the Moon swings Earth up to 4,700 km around their barycenter, and the planets tug a little
         assertEquals(0.0, end.distanceTo(start) / AU, 0.0005);
     }
@@ -160,16 +160,16 @@ public class WorldTest {
     public void ioOrbitPeriodTest() {
         // Io goes round Jupiter in 1.769 days
         Simulation simulation = solarSystem();
-        Vector2D start = simulation.getBody("Io").getPosition().subtract(simulation.getBody("Jupiter").getPosition());
+        Vector3D start = simulation.getBody("Io").getPosition().subtract(simulation.getBody("Jupiter").getPosition());
         simulation.start();
         double angle = 0;
-        Vector2D previous = start;
+        Vector3D previous = start;
         int steps = 0;
         while (angle < 2 * Math.PI) {
             simulation.update();
             steps++;
-            Vector2D now = simulation.getBody("Io").getPosition().subtract(simulation.getBody("Jupiter").getPosition());
-            angle += Math.atan2(previous.cross(now), previous.dot(now));
+            Vector3D now = simulation.getBody("Io").getPosition().subtract(simulation.getBody("Jupiter").getPosition());
+            angle += Math.atan2(previous.crossZ(now), previous.dot(now));
             previous = now;
         }
         assertEquals(1.769, steps * 60.0 / DAY, 0.005);
@@ -201,7 +201,7 @@ public class WorldTest {
         assertSame(star, rock.getParent());
         assertEquals("#112233", rock.getColor());
         // circular orbit at 90 degrees: straight above the star, moving in -x
-        Vector2D r = rock.getPosition().subtract(star.getPosition());
+        Vector3D r = rock.getPosition().subtract(star.getPosition());
         assertEquals(1.5e11, r.magnitude(), 1.0);
         assertEquals(0.0, r.getX(), 1.0);
         double speed = Math.sqrt(Constants.GRAVITATIONAL_CONSTANT * 2.000006e30 / 1.5e11);
