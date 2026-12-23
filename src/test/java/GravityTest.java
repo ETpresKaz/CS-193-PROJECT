@@ -19,6 +19,34 @@ public class GravityTest {
         );
     }
 
+    // totalAcceleration sums every other body and skips the target itself
+    @Test
+    public void testTotalAccelerationSumsBodies() {
+        Body a = createBody("A", EARTH_MASS, 0, 0);
+        Body b = createBody("B", EARTH_MASS, 2 * EARTH_RADIUS, 0);
+        Body target = createBody("Target", SPACECRAFT_MASS, EARTH_RADIUS, EARTH_RADIUS);
+        Vector2D expected = Gravity.calculateAcceleration(a, target).add(Gravity.calculateAcceleration(b, target));
+        Vector2D total = Gravity.totalAcceleration(target, java.util.List.of(a, b, target));
+        assertEquals(expected.getX(), total.getX(), EPSILON);
+        assertEquals(expected.getY(), total.getY(), EPSILON);
+        // symmetric: sideways pulls cancel
+        assertEquals(0.0, total.getX(), EPSILON);
+    }
+
+    @Test
+    public void testTotalAccelerationOnlySelfIsZero() {
+        Body target = createBody("Target", SPACECRAFT_MASS, 0, 0);
+        Vector2D total = Gravity.totalAcceleration(target, java.util.List.of(target));
+        assertEquals(0.0, total.magnitude(), 0.0);
+    }
+
+    @Test
+    public void testTotalAccelerationNullArgs() {
+        Body target = createBody("Target", SPACECRAFT_MASS, 0, 0);
+        assertThrows(IllegalArgumentException.class, () -> Gravity.totalAcceleration(null, java.util.List.of(target)));
+        assertThrows(IllegalArgumentException.class, () -> Gravity.totalAcceleration(target, null));
+    }
+
     // Test gravitational acceleration near Earth's surface
     @Test
     public void testEarthSurfaceGravity() {
