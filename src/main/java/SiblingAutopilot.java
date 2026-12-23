@@ -133,7 +133,7 @@ final class SiblingAutopilot extends Autopilot {
             // far away the forecast is fast and good enough; the last one needs full gravity
             CelestialBody forecastCenter = finalDue ? null : simulation.getParent(origin);
             if (correct(CourseCorrection.forSiblingTrip(simulation, ship, destination, targetRadius, targetSide,
-                    expectedCaptureTime, forecastCenter, window.transferTime()))) {
+                    tripNormal(), expectedCaptureTime, correctionsDone >= 2, forecastCenter, window.transferTime()))) {
                 return;
             }
         }

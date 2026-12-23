@@ -107,22 +107,47 @@ public class Spacecraft extends Body {
         if (burnMode == BurnMode.NONE) {
             return new Vector3D(0, 0);
         }
-        Vector3D direction;
-        if (burnMode == BurnMode.PROGRADE || burnMode == BurnMode.RETROGRADE) {
-            // prograde is measured against the body being orbited, which may itself be moving
-            Vector3D relativeVelocity = getVelocity().subtract(planet.getVelocity());
-            if (relativeVelocity.magnitude() == 0) {
-                return new Vector3D(0, 0);
-            }
-            direction = relativeVelocity.normalize();
-        } else {
-            direction = getPosition().subtract(planet.getPosition()).normalize();
-        }
-        if (burnMode == BurnMode.RETROGRADE || burnMode == BurnMode.RADIAL_IN) {
-            direction = direction.negate();
+        Vector3D direction = burnMode == BurnMode.FIXED ? heading : burnDirection(burnMode, this, planet);
+        if (direction.magnitudeSquared() == 0) {
+            return Vector3D.ZERO;
         }
 
         return direction.scale(THRUST_ACCELERATION * throttle);
+    }
+
+    /**
+     * The unit vector a burn mode pushes along, measured against a body (which
+     * may itself be moving): prograde along the velocity relative to it, radial
+     * out away from it, normal along r x v (at right angles to the orbit's
+     * plane, the way that tilts it toward the north of a counterclockwise orbit).
+     * @return the direction, or the zero vector for NONE or when it is undefined
+     */
+    public static Vector3D burnDirection(BurnMode mode, Body ship, Body reference) {
+        Vector3D r = ship.getPosition().subtract(reference.getPosition());
+        Vector3D v = ship.getVelocity().subtract(reference.getVelocity());
+        Vector3D way;
+        switch (mode) {
+            case PROGRADE:
+            case RETROGRADE:
+                way = v;
+                break;
+            case RADIAL_OUT:
+            case RADIAL_IN:
+                way = r;
+                break;
+            case NORMAL:
+            case ANTI_NORMAL:
+                way = r.cross(v);
+                break;
+            default:
+                return Vector3D.ZERO;
+        }
+        if (way.magnitudeSquared() == 0) {
+            return Vector3D.ZERO;
+        }
+        way = way.normalize();
+        boolean opposite = mode == BurnMode.RETROGRADE || mode == BurnMode.RADIAL_IN || mode == BurnMode.ANTI_NORMAL;
+        return opposite ? way.negate() : way;
     }
 
     public double getThrottle() {

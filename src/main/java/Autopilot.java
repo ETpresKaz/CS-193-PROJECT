@@ -305,7 +305,9 @@ public abstract class Autopilot {
      * given way. Leaving a moon that is backwards along the moon's path, so the
      * ship is left slower than the moon and falls toward the planet. On a
      * hyperbola the outgoing direction is nu_inf = acos(-1 / e) past periapsis,
-     * so the burn happens nu_inf before it.
+     * so the burn happens nu_inf before it. The escape stays in the plane of
+     * the parking orbit, so the direction is laid flat onto that plane; any tilt
+     * left over is taken out by the course corrections.
      * @param direction which way to be heading once free of the body
      * @param vInf speed relative to the body once free of it
      * @param waiting what the status line says while counting down
@@ -314,18 +316,20 @@ public abstract class Autopilot {
         double bodyMu = Constants.GRAVITATIONAL_CONSTANT * body.getMass();
         Vector3D r = ship.getPosition().subtract(body.getPosition());
         Vector3D v = ship.getVelocity().subtract(body.getVelocity());
-        double orbitDirection = r.crossZ(v) >= 0 ? 1.0 : -1.0;
+        // angles are measured round the parking orbit's normal, the way the ship goes
+        Vector3D normal = r.cross(v).normalize();
+        Vector3D flatDirection = direction.projectOntoPlane(normal).normalize();
         double escapeSpeed = Math.sqrt(vInf * vInf + 2 * bodyMu / r.magnitude());
         double deltaV = escapeSpeed - v.magnitude();
         double eccentricity = 1 + r.magnitude() * vInf * vInf / bodyMu;
         double asymptoteAngle = Math.acos(-1.0 / eccentricity);
 
-        Vector3D burnPoint = direction.rotateAboutZ(-orbitDirection * asymptoteAngle);
-        double angleToGo = orbitDirection * Math.atan2(r.crossZ(burnPoint), r.dot(burnPoint));
+        Vector3D burnPoint = flatDirection.rotateAbout(normal, -asymptoteAngle);
+        double angleToGo = Math.atan2(r.cross(burnPoint).dot(normal), r.dot(burnPoint));
         if (angleToGo < 0) {
             angleToGo += 2 * Math.PI;
         }
-        double angularRate = Math.abs(r.crossZ(v)) / r.magnitudeSquared();
+        double angularRate = r.cross(v).magnitude() / r.magnitudeSquared();
         double startIn = angleToGo / angularRate - Spacecraft.burnDuration(deltaV) / 2;
         remainingSimTime = Math.max(0, startIn);
         nextEventIn = remainingSimTime;
@@ -363,6 +367,16 @@ public abstract class Autopilot {
     }
 
     // ---------- course corrections ----------
+
+    /**
+     * The plane the trip should arrive in, as its normal: course corrections aim
+     * to pass the destination in this plane. By default the plane of the
+     * destination's own orbit (Mars's orbit round the Sun on the way to Mars).
+     */
+    protected Vector3D tripNormal() {
+        CelestialBody parent = simulation.getParent(destination);
+        return parent == null ? Vector3D.UNIT_Z : OrbitalElements.orbitNormal(destination, parent);
+    }
 
     /**
      * Works out a course correction and starts the burn. Without an executor
@@ -409,24 +423,39 @@ public abstract class Autopilot {
         if (!Double.isNaN(result.approachTime())) {
             expectedCaptureTime = result.approachTime();
         }
-        String mode = result.mode().name().toLowerCase(Locale.ROOT).replace('_', ' ');
+        String mode = modeName(result.mode());
+        String normalMode = modeName(result.normalMode());
         logMath(String.format("Course correction %d (%s)", correctionsDone,
                         result.onForecast() ? "predicted on the forecast" : "predicted with full gravity"),
-                String.format("aim: pass %s km from %s's center, %s", MathSheet.km(targetRadius), destination.getName(),
-                        targetSide >= 0 ? "counterclockwise" : "clockwise"),
-                "f(Δv) = s d_min(Δv) − s_target r_target, widened until it changes sign, then halved",
-                String.format("%d predicted paths: burn %s m/s %s", result.paths(),
-                        MathSheet.num(Math.abs(result.deltaV())), mode),
-                String.format("predicted pass: %s km, %s from now", MathSheet.km(result.predictedMiss()),
+                String.format("aim on the B-plane: B_T = %sb, B_R = 0, b = r_p √(1 + 2μ / (r_p v∞²)), r_p = %s km",
+                        targetSide >= 0 ? "" : "−", MathSheet.km(targetRadius)),
+                "B_T alone by bisection, then B_T and B_R together by Newton's method",
+                String.format("%d predicted paths: burn %s m/s %s, %s m/s %s", result.paths(),
+                        MathSheet.num(Math.abs(result.deltaV())), mode, MathSheet.num(Math.abs(result.normalDeltaV())),
+                        normalMode),
+                String.format("predicted pass: %s km (%s km off the plane), %s from now",
+                        MathSheet.km(result.predictedMiss()), MathSheet.km(Math.abs(result.predictedHeight())),
                         formatDuration(expectedCaptureTime - simulation.getSimulationTime())));
-        if (Math.abs(result.deltaV()) < MIN_CORRECTION) {
+        // one burn along the sum of the two, with the ship pointed once and held there, so the burn
+        // matches the instant velocity change the search predicted (a burn that kept turning to stay
+        // "normal" would swing the velocity round instead of adding to it)
+        CelestialBody reference = simulation.getReferenceBody(ship);
+        Vector3D deltaV = Spacecraft.burnDirection(result.axis(), ship, reference).scale(result.deltaV())
+                .add(Spacecraft.burnDirection(BurnMode.NORMAL, ship, reference).scale(result.normalDeltaV()));
+        if (deltaV.magnitude() < MIN_CORRECTION) {
             return false;
         }
-        burnTarget = Math.abs(result.deltaV());
-        beginBurn(Phase.CORRECTION_BURN, result.mode());
+        burnTarget = deltaV.magnitude();
+        beginBurn(Phase.CORRECTION_BURN, BurnMode.FIXED);
+        ship.setHeading(deltaV);
         continueExactBurn(Phase.COASTING);
-        status = label() + String.format("course correction, %.2f m/s %s", Math.abs(result.deltaV()), mode);
+        status = label() + String.format("course correction, %.2f m/s %s and %.2f m/s %s",
+                Math.abs(result.deltaV()), mode, Math.abs(result.normalDeltaV()), normalMode);
         return true;
+    }
+
+    private static String modeName(BurnMode mode) {
+        return mode.name().toLowerCase(Locale.ROOT).replace('_', '-');
     }
 
     /**

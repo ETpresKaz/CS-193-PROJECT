@@ -40,13 +40,20 @@ final class MoonAutopilot extends Autopilot {
     }
 
     /**
-     * Arrive going the same way round as the moon goes round its planet.
+     * Arrive going the same way round as the moon goes round its planet. Sides
+     * are measured round the trip's normal, the moon's own orbit normal, so that
+     * is always the positive way.
      */
     private static double sideOf(Simulation simulation, CelestialBody moon) {
-        CelestialBody planet = simulation.getParent(moon);
-        Vector3D moonR = moon.getPosition().subtract(planet.getPosition());
-        Vector3D moonV = moon.getVelocity().subtract(planet.getVelocity());
-        return moonR.crossZ(moonV) >= 0 ? 1.0 : -1.0;
+        return 1.0;
+    }
+
+    /**
+     * Both ways the trip is in the moon's orbit plane.
+     */
+    @Override
+    protected Vector3D tripNormal() {
+        return OrbitalElements.orbitNormal(moon, planet);
     }
 
     // ---------- whether it can go ----------
@@ -216,7 +223,7 @@ final class MoonAutopilot extends Autopilot {
         if (firstDue || secondDue) {
             correctionsDone++;
             if (correct(CourseCorrection.forMoonTrip(simulation, ship, destination, targetRadius, targetSide,
-                    expectedCaptureTime))) {
+                    tripNormal(), expectedCaptureTime))) {
                 return;
             }
         }

@@ -6,10 +6,12 @@
     "The first body is the top of the hierarchy. Every other body orbits its parent, which must appear earlier in the list.",
     "massKg is GM / G, with GM from JPL (DE440 planetary constants and JPL satellite ephemerides) and G = 6.67430e-11.",
     "radiusMeters is the mean radius (JPL Solar System Dynamics physical parameters).",
+    "Every angle is measured in the J2000 ecliptic: the xy plane is the plane of Earth's orbit, x points to the March equinox and z to ecliptic north.",
     "Planet orbits are the JPL (Standish) Keplerian elements for the J2000 ecliptic, valid 1800-2050. A planet orbit describes its whole system (e.g. the Earth-Moon barycenter).",
-    "Moon orbits are JPL mean orbital elements relative to the planet. The simulation is 2D, so every orbit is flattened into one plane (inclinations are ignored).",
-    "longitudeOfPeriapsisDegrees and meanLongitudeDegrees place the body on its orbit at the epoch. They are real J2000 values only where startsAtEpoch is true; for the other moons they only spread the moons around their planet.",
-    "retrograde: true means the body orbits clockwise (Triton orbits Neptune backwards)."
+    "inclinationDegrees tilts the orbit away from the ecliptic, about the line where it crosses the ecliptic going north (the ascending node, at longitudeOfAscendingNodeDegrees). Over 90 degrees means the body orbits backwards (Triton).",
+    "The Moon's tilt is its mean J2000 value (5.145 degrees, node 125.08). The other moons orbit in their planet's equator, worked out from the IAU north pole of the planet; Triton's plane is from its JPL mean elements, relative to its Laplace plane.",
+    "longitudeOfPeriapsisDegrees and meanLongitudeDegrees place the body on its orbit at the epoch. Both are 'dog-leg' angles: measured along the ecliptic to the node, then along the orbit. They are real J2000 values only where startsAtEpoch is true; for the other moons they only spread the moons around their planet.",
+    "retrograde: true (optional) mirrors a flat orbit so it runs clockwise. Use an inclination over 90 degrees instead when the orbit is tilted."
   ],
   "bodies": [
     {
@@ -27,9 +29,10 @@
       "orbit": {
         "semiMajorAxisMeters": 57909226500.0,
         "eccentricity": 0.20563593,
+        "inclinationDegrees": 7.00497902,
+        "longitudeOfAscendingNodeDegrees": 48.33076593,
         "longitudeOfPeriapsisDegrees": 77.45779628,
         "meanLongitudeDegrees": 252.2503235,
-        "retrograde": false,
         "startsAtEpoch": true
       }
     },
@@ -42,9 +45,10 @@
       "orbit": {
         "semiMajorAxisMeters": 108209475000.0,
         "eccentricity": 0.00677672,
+        "inclinationDegrees": 3.39467605,
+        "longitudeOfAscendingNodeDegrees": 76.67984255,
         "longitudeOfPeriapsisDegrees": 131.60246718,
         "meanLongitudeDegrees": 181.9790995,
-        "retrograde": false,
         "startsAtEpoch": true
       }
     },
@@ -57,9 +61,10 @@
       "orbit": {
         "semiMajorAxisMeters": 149598261000.0,
         "eccentricity": 0.01671123,
+        "inclinationDegrees": 0.0,
+        "longitudeOfAscendingNodeDegrees": 0.0,
         "longitudeOfPeriapsisDegrees": 102.93768193,
         "meanLongitudeDegrees": 100.46457166,
-        "retrograde": false,
         "startsAtEpoch": true
       }
     },
@@ -72,9 +77,10 @@
       "orbit": {
         "semiMajorAxisMeters": 227943822000.0,
         "eccentricity": 0.0933941,
+        "inclinationDegrees": 1.84969142,
+        "longitudeOfAscendingNodeDegrees": 49.55953891,
         "longitudeOfPeriapsisDegrees": -23.94362959,
         "meanLongitudeDegrees": -4.55343205,
-        "retrograde": false,
         "startsAtEpoch": true
       }
     },
@@ -87,9 +93,10 @@
       "orbit": {
         "semiMajorAxisMeters": 778340817000.0,
         "eccentricity": 0.04838624,
+        "inclinationDegrees": 1.30439695,
+        "longitudeOfAscendingNodeDegrees": 100.47390909,
         "longitudeOfPeriapsisDegrees": 14.72847983,
         "meanLongitudeDegrees": 34.39644051,
-        "retrograde": false,
         "startsAtEpoch": true
       }
     },
@@ -102,9 +109,10 @@
       "orbit": {
         "semiMajorAxisMeters": 1426666410000.0,
         "eccentricity": 0.05386179,
+        "inclinationDegrees": 2.48599187,
+        "longitudeOfAscendingNodeDegrees": 113.66242448,
         "longitudeOfPeriapsisDegrees": 92.59887831,
         "meanLongitudeDegrees": 49.95424423,
-        "retrograde": false,
         "startsAtEpoch": true
       }
     },
@@ -117,9 +125,10 @@
       "orbit": {
         "semiMajorAxisMeters": 2870658170000.0,
         "eccentricity": 0.04725744,
+        "inclinationDegrees": 0.77263783,
+        "longitudeOfAscendingNodeDegrees": 74.01692503,
         "longitudeOfPeriapsisDegrees": 170.9542763,
         "meanLongitudeDegrees": 313.23810451,
-        "retrograde": false,
         "startsAtEpoch": true
       }
     },
@@ -132,9 +141,10 @@
       "orbit": {
         "semiMajorAxisMeters": 4498396420000.0,
         "eccentricity": 0.00859048,
+        "inclinationDegrees": 1.77004347,
+        "longitudeOfAscendingNodeDegrees": 131.78422574,
         "longitudeOfPeriapsisDegrees": 44.96476227,
         "meanLongitudeDegrees": -55.12002969,
-        "retrograde": false,
         "startsAtEpoch": true
       }
     },
@@ -147,9 +157,10 @@
       "orbit": {
         "semiMajorAxisMeters": 384400000.0,
         "eccentricity": 0.0554,
+        "inclinationDegrees": 5.145,
+        "longitudeOfAscendingNodeDegrees": 125.08,
         "longitudeOfPeriapsisDegrees": 83.3532,
         "meanLongitudeDegrees": 218.3164,
-        "retrograde": false,
         "startsAtEpoch": true
       }
     },
@@ -162,9 +173,10 @@
       "orbit": {
         "semiMajorAxisMeters": 9376000.0,
         "eccentricity": 0.0151,
+        "inclinationDegrees": 26.718,
+        "longitudeOfAscendingNodeDegrees": 82.9076,
         "longitudeOfPeriapsisDegrees": 0,
         "meanLongitudeDegrees": 0,
-        "retrograde": false,
         "startsAtEpoch": false
       }
     },
@@ -177,9 +189,10 @@
       "orbit": {
         "semiMajorAxisMeters": 23458000.0,
         "eccentricity": 0.0002,
+        "inclinationDegrees": 26.718,
+        "longitudeOfAscendingNodeDegrees": 82.9076,
         "longitudeOfPeriapsisDegrees": 0,
         "meanLongitudeDegrees": 180,
-        "retrograde": false,
         "startsAtEpoch": false
       }
     },
@@ -192,9 +205,10 @@
       "orbit": {
         "semiMajorAxisMeters": 421800000.0,
         "eccentricity": 0.004,
+        "inclinationDegrees": 2.2165,
+        "longitudeOfAscendingNodeDegrees": 337.8177,
         "longitudeOfPeriapsisDegrees": 0,
         "meanLongitudeDegrees": 0,
-        "retrograde": false,
         "startsAtEpoch": false
       }
     },
@@ -207,9 +221,10 @@
       "orbit": {
         "semiMajorAxisMeters": 671100000.0,
         "eccentricity": 0.009,
+        "inclinationDegrees": 2.2165,
+        "longitudeOfAscendingNodeDegrees": 337.8177,
         "longitudeOfPeriapsisDegrees": 0,
         "meanLongitudeDegrees": 90,
-        "retrograde": false,
         "startsAtEpoch": false
       }
     },
@@ -222,9 +237,10 @@
       "orbit": {
         "semiMajorAxisMeters": 1070400000.0,
         "eccentricity": 0.001,
+        "inclinationDegrees": 2.2165,
+        "longitudeOfAscendingNodeDegrees": 337.8177,
         "longitudeOfPeriapsisDegrees": 0,
         "meanLongitudeDegrees": 180,
-        "retrograde": false,
         "startsAtEpoch": false
       }
     },
@@ -237,9 +253,10 @@
       "orbit": {
         "semiMajorAxisMeters": 1882700000.0,
         "eccentricity": 0.007,
+        "inclinationDegrees": 2.2165,
+        "longitudeOfAscendingNodeDegrees": 337.8177,
         "longitudeOfPeriapsisDegrees": 0,
         "meanLongitudeDegrees": 270,
-        "retrograde": false,
         "startsAtEpoch": false
       }
     },
@@ -252,9 +269,10 @@
       "orbit": {
         "semiMajorAxisMeters": 238400000.0,
         "eccentricity": 0.005,
+        "inclinationDegrees": 28.0522,
+        "longitudeOfAscendingNodeDegrees": 169.5275,
         "longitudeOfPeriapsisDegrees": 0,
         "meanLongitudeDegrees": 0,
-        "retrograde": false,
         "startsAtEpoch": false
       }
     },
@@ -267,9 +285,10 @@
       "orbit": {
         "semiMajorAxisMeters": 527100000.0,
         "eccentricity": 0.001,
+        "inclinationDegrees": 28.0522,
+        "longitudeOfAscendingNodeDegrees": 169.5275,
         "longitudeOfPeriapsisDegrees": 0,
         "meanLongitudeDegrees": 120,
-        "retrograde": false,
         "startsAtEpoch": false
       }
     },
@@ -282,9 +301,10 @@
       "orbit": {
         "semiMajorAxisMeters": 1221900000.0,
         "eccentricity": 0.029,
+        "inclinationDegrees": 28.0522,
+        "longitudeOfAscendingNodeDegrees": 169.5275,
         "longitudeOfPeriapsisDegrees": 0,
         "meanLongitudeDegrees": 240,
-        "retrograde": false,
         "startsAtEpoch": false
       }
     },
@@ -297,9 +317,10 @@
       "orbit": {
         "semiMajorAxisMeters": 354800000.0,
         "eccentricity": 1.6e-05,
+        "inclinationDegrees": 130.2584,
+        "longitudeOfAscendingNodeDegrees": 215.8441,
         "longitudeOfPeriapsisDegrees": 0,
         "meanLongitudeDegrees": 0,
-        "retrograde": true,
         "startsAtEpoch": false
       }
     }

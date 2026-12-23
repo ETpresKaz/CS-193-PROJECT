@@ -155,4 +155,34 @@ public class OrbitalElementsTest {
         Body atCenter = new Body("Ship", 1000, new Vector3D(0, 0), new Vector3D(0, 0));
         assertThrows(IllegalArgumentException.class, () -> OrbitalElements.of(atCenter, earth));
     }
+
+    // ---------- 3D ----------
+
+    @Test
+    public void flatOrbitHasNoTiltTest() {
+        OrbitalElements orbit = OrbitalElements.of(ship(LEO, Math.sqrt(MU / LEO)), earth());
+        assertEquals(0.0, orbit.getInclination(), 1e-12);
+        assertEquals(1.0, orbit.getNormal().getZ(), 1e-12);
+    }
+
+    @Test
+    public void tiltedOrbitTest() {
+        double tilt = Math.toRadians(51.6);
+        Body ship = new Body("ISS", 1000, new Vector3D(LEO, 0),
+                new Vector3D(0, Math.sqrt(MU / LEO)).rotateAbout(Vector3D.UNIT_X, tilt));
+        OrbitalElements orbit = OrbitalElements.of(ship, earth());
+        assertEquals(tilt, orbit.getInclination(), 1e-12);
+        // the tilt doesn't change the shape
+        assertEquals(0.0, orbit.getEccentricity(), 1e-12);
+        assertEquals(LEO, orbit.getSemiMajorAxis(), 1e-3);
+        assertEquals(LEO, orbit.getPeriapsis(), 1e-3);
+        assertEquals(0.0, orbit.getNormal().dot(ship.getVelocity()), 1e-9);
+        assertEquals(0.0, OrbitalElements.orbitNormal(ship, earth()).angle(orbit.getNormal()), 1e-12);
+    }
+
+    @Test
+    public void backwardsOrbitIsTiltedPastNinetyDegreesTest() {
+        OrbitalElements orbit = OrbitalElements.of(ship(LEO, -Math.sqrt(MU / LEO)), earth());
+        assertEquals(Math.PI, orbit.getInclination(), 1e-12);
+    }
 }

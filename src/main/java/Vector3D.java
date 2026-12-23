@@ -115,6 +115,16 @@ public class Vector3D {
         return new Vector3D(-this.x, -this.y, -this.z);
     }
 
+    /**
+     * The part of this vector that lies in the plane with the given normal:
+     * v − n (n · v), with n the normal made unit length.
+     */
+    public Vector3D projectOntoPlane(Vector3D normal) {
+        requireNonNull(normal);
+        Vector3D n = normal.normalize();
+        return this.subtract(n.scale(n.dot(this)));
+    }
+
     /** The angle between the two vectors, from 0 to π. */
     public double angle(Vector3D other) {
         requireNonNull(other);

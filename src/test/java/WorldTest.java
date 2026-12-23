@@ -230,4 +230,112 @@ public class WorldTest {
             assertThrows(IllegalArgumentException.class, () -> World.load(new StringReader(json)), json);
         }
     }
+
+    // ---------- 3D ----------
+
+    /** The orbit's plane relative to its parent: {inclination, ascending node} in degrees. */
+    private static double[] plane(Simulation simulation, String body, String parent) {
+        Vector3D r = simulation.getBody(body).getPosition().subtract(simulation.getBody(parent).getPosition());
+        Vector3D v = simulation.getBody(body).getVelocity().subtract(simulation.getBody(parent).getVelocity());
+        Vector3D h = r.cross(v);
+        double inclination = Math.toDegrees(h.angle(Vector3D.UNIT_Z));
+        double node = Math.toDegrees(Math.atan2(h.getX(), -h.getY()));
+        return new double[] {inclination, node < 0 ? node + 360 : node};
+    }
+
+    private static void assertPlane(Simulation simulation, String body, String parent, double inclination,
+            double node) {
+        double[] actual = plane(simulation, body, parent);
+        assertEquals(inclination, actual[0], 0.1, body + " inclination");
+        assertEquals(node, actual[1], 0.5, body + " ascending node");
+    }
+
+    @Test
+    public void orbitsAreTiltedTest() {
+        Simulation simulation = solarSystem();
+        // planets: JPL J2000 elements
+        assertPlane(simulation, "Mercury", "Sun", 7.005, 48.33);
+        assertPlane(simulation, "Venus", "Sun", 3.395, 76.68);
+        assertPlane(simulation, "Saturn", "Sun", 2.486, 113.66);
+        assertEquals(0.0, plane(simulation, "Earth", "Sun")[0], 0.1, "Earth defines the ecliptic");
+        // the Moon is tilted about 5 degrees
+        assertPlane(simulation, "Moon", "Earth", 5.145, 125.08);
+        // Saturn's moons orbit in its equator, tilted like its rings
+        assertPlane(simulation, "Titan", "Saturn", 28.05, 169.53);
+        assertPlane(simulation, "Enceladus", "Saturn", 28.05, 169.53);
+        assertPlane(simulation, "Io", "Jupiter", 2.22, 337.82);
+        assertPlane(simulation, "Phobos", "Mars", 26.72, 82.91);
+        // Triton goes round backwards (more than 90 degrees)
+        assertPlane(simulation, "Triton", "Neptune", 130.26, 215.84);
+    }
+
+    @Test
+    public void moonRisesAboveTheEclipticTest() {
+        // over a month the Moon climbs and sinks about 384,400 km x sin 5.1 degrees, some 34,000 km
+        Simulation simulation = solarSystem();
+        simulation.setTimeStep(600);
+        simulation.start();
+        double highest = Double.NEGATIVE_INFINITY;
+        double lowest = Double.POSITIVE_INFINITY;
+        while (simulation.getSimulationTime() < 28 * DAY) {
+            simulation.update();
+            double z = simulation.getBody("Moon").getPosition().getZ() - simulation.getBody("Earth").getPosition().getZ();
+            highest = Math.max(highest, z);
+            lowest = Math.min(lowest, z);
+        }
+        assertEquals(34_000e3, highest, 3_000e3);
+        assertEquals(-34_000e3, lowest, 3_000e3);
+        // and its orbit is still tilted the same way afterwards
+        assertEquals(5.145, plane(simulation, "Moon", "Earth")[0], 0.3);
+    }
+
+    @Test
+    public void untiltedOrbitStaysFlatTest() {
+        String json = """
+            {"bodies": [
+              {"name": "Star", "massKg": 2e30, "radiusMeters": 7e8},
+              {"name": "Rock", "parent": "Star", "massKg": 6e24, "radiusMeters": 6.4e6,
+               "orbit": {"semiMajorAxisMeters": 1.5e11, "eccentricity": 0.1, "longitudeOfPeriapsisDegrees": 30,
+                         "longitudeOfAscendingNodeDegrees": 70, "meanLongitudeDegrees": 90}}
+            ]}""";
+        for (CelestialBody body : World.load(new StringReader(json))) {
+            assertEquals(0.0, body.getPosition().getZ(), 0.0, body.getName());
+            assertEquals(0.0, body.getVelocity().getZ(), 0.0, body.getName());
+        }
+    }
+
+    @Test
+    public void tiltedOrbitTest() {
+        // tilted 90 degrees about the node at longitude 0: the orbit stands up in the xz plane
+        String json = """
+            {"bodies": [
+              {"name": "Star", "massKg": 2e30, "radiusMeters": 7e8},
+              {"name": "Rock", "parent": "Star", "massKg": 1, "radiusMeters": 1,
+               "orbit": {"semiMajorAxisMeters": 1.5e11, "eccentricity": 0, "inclinationDegrees": 90,
+                         "longitudeOfAscendingNodeDegrees": 0, "longitudeOfPeriapsisDegrees": 0,
+                         "meanLongitudeDegrees": 90}}
+            ]}""";
+        List<CelestialBody> world = World.load(new StringReader(json));
+        Vector3D r = world.get(1).getPosition().subtract(world.get(0).getPosition());
+        // 90 degrees past the node, at the very top of the orbit
+        assertEquals(0.0, r.getX(), 1.0);
+        assertEquals(0.0, r.getY(), 1.0);
+        assertEquals(1.5e11, r.getZ(), 1.0);
+    }
+
+    @Test
+    public void rejectsBadTiltsTest() {
+        String[] bad = {
+            "{\"bodies\": [{\"name\": \"Star\", \"massKg\": 1, \"radiusMeters\": 1},"
+                + "{\"name\": \"Rock\", \"parent\": \"Star\", \"massKg\": 1, \"radiusMeters\": 1,"
+                + "\"orbit\": {\"semiMajorAxisMeters\": 1e9, \"eccentricity\": 0, \"inclinationDegrees\": 200}}]}",
+            "{\"bodies\": [{\"name\": \"Star\", \"massKg\": 1, \"radiusMeters\": 1},"
+                + "{\"name\": \"Rock\", \"parent\": \"Star\", \"massKg\": 1, \"radiusMeters\": 1,"
+                + "\"orbit\": {\"semiMajorAxisMeters\": 1e9, \"eccentricity\": 0, \"inclinationDegrees\": 10,"
+                + "\"retrograde\": true}}]}"
+        };
+        for (String json : bad) {
+            assertThrows(IllegalArgumentException.class, () -> World.load(new StringReader(json)), json);
+        }
+    }
 }

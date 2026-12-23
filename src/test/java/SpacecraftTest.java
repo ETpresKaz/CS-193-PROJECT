@@ -298,4 +298,54 @@ public class SpacecraftTest {
         double speed = Math.sqrt(Constants.GRAVITATIONAL_CONSTANT * Constants.EARTH_MASS / radius);
         return new Spacecraft("Ship", 1000, new Vector3D(radius, 0), new Vector3D(0, speed));
     }
+
+// 3D: normal burns and fixed burns
+
+    @Test
+    public void normalBurnPushesOutOfThePlaneTest() {
+        // counterclockwise in the xy plane: normal is +z (north), anti-normal is -z
+        Spacecraft ship = createShip();
+        Body earth = createEarth();
+        ship.setBurnMode(BurnMode.NORMAL);
+        Vector3D thrust = ship.getThrustAcceleration(earth);
+        assertEquals(0.0, thrust.getX(), 1e-12);
+        assertEquals(0.0, thrust.getY(), 1e-12);
+        assertEquals(THRUST, thrust.getZ(), 1e-12);
+        ship.setBurnMode(BurnMode.ANTI_NORMAL);
+        assertEquals(-THRUST, ship.getThrustAcceleration(earth).getZ(), 1e-12);
+    }
+
+    @Test
+    public void normalBurnIsAtRightAnglesToATiltedOrbitTest() {
+        Spacecraft ship = createShip();
+        ship.setVelocity(ship.getVelocity().rotateAbout(Vector3D.UNIT_X, Math.toRadians(30)));
+        ship.setBurnMode(BurnMode.NORMAL);
+        Vector3D thrust = ship.getThrustAcceleration(createEarth());
+        assertEquals(0.0, thrust.dot(ship.getPosition()), 1e-6);
+        assertEquals(0.0, thrust.dot(ship.getVelocity()), 1e-6);
+        // tilted 30 degrees from +z
+        assertEquals(Math.toRadians(30), thrust.angle(Vector3D.UNIT_Z), 1e-12);
+    }
+
+    @Test
+    public void normalBurnTiltsTheOrbitTest() {
+        Spacecraft ship = createShip();
+        Body earth = createEarth();
+        ship.setBurnMode(BurnMode.NORMAL);
+        ship.setVelocity(ship.getVelocity().add(ship.getThrustAcceleration(earth).scale(10)));
+        // 100 m/s sideways at 7,670 m/s tilts the orbit by about atan(100 / 7670), 0.75 degrees
+        double speed = Math.sqrt(Constants.GRAVITATIONAL_CONSTANT * Constants.EARTH_MASS / 6_771_000.0);
+        assertEquals(Math.atan(100 / speed), OrbitalElements.of(ship, earth).getInclination(), 1e-9);
+    }
+
+    @Test
+    public void fixedBurnFollowsTheHeadingTest() {
+        Spacecraft ship = createShip();
+        ship.setHeading(new Vector3D(1, 0, 1));
+        ship.setBurnMode(BurnMode.FIXED);
+        Vector3D thrust = ship.getThrustAcceleration(createEarth());
+        assertEquals(THRUST / Math.sqrt(2), thrust.getX(), 1e-12);
+        assertEquals(0.0, thrust.getY(), 1e-12);
+        assertEquals(THRUST / Math.sqrt(2), thrust.getZ(), 1e-12);
+    }
 }

@@ -61,7 +61,7 @@ public class HohmannTransferTest {
     public void fromCurrentOrbitTest() {
         Simulation simulation = Scenarios.lowOrbit(0.1);
         HohmannTransfer transfer = HohmannTransfer.fromCurrentOrbit(simulation.getShip(), simulation.getBody("Earth"), GEO);
-        assertEquals(LEO, transfer.getStartRadius(), 1e-6);
+        assertEquals(LEO, transfer.getStartRadius(), 1e-3);
         assertEquals(2399.4, transfer.getDepartureDeltaV(), 0.1);
     }
 

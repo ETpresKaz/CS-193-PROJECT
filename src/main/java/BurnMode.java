@@ -11,5 +11,10 @@ public enum BurnMode {
     PROGRADE,
     RETROGRADE,
     RADIAL_OUT,
-    RADIAL_IN
+    RADIAL_IN,
+    // along the orbit's angular momentum r x v, which tilts the orbit's plane
+    NORMAL,
+    ANTI_NORMAL,
+    // along the ship's heading, held still in space (the autopilot points the ship once, then burns)
+    FIXED
 }

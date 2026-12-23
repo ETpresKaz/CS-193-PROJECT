@@ -47,7 +47,7 @@ public final class Ephemeris {
     // drift (position) and kick (velocity) weights of one Yoshida step
     private static final double[] DRIFT = {W1 / 2, (W0 + W1) / 2, (W0 + W1) / 2, W1 / 2};
     private static final double[] KICK = {W1, W0, W1};
-    // keeps memory in check: 250 years of 9 bodies is about 26 MB
+    // keeps memory in check: 250 years of 9 bodies is about 40 MB
     public static final double MAX_DURATION = 250 * 365.25 * 86400.0;
 
     private final List<CelestialBody> bodies;
@@ -56,8 +56,14 @@ public final class Ephemeris {
     private final double startTime;
     private final double sampleInterval;
     private final int samples;
-    // per sample, per body: x, y, vx, vy
+    // per sample, per body: x, y, z, vx, vy, vz
     private final double[] data;
+
+    /**
+     * Numbers per entry in a state array: x, y, z, vx, vy, vz. Entry i's
+     * position starts at i * STATE_SIZE and its velocity at i * STATE_SIZE + 3.
+     */
+    public static final int STATE_SIZE = 6;
 
     private Ephemeris(List<CelestialBody> bodies, double[] gm, double[] radii, double startTime, double sampleInterval,
             int samples, double[] data) {
@@ -103,8 +109,10 @@ public final class Ephemeris {
         int n = groups.size();
         double[] x = new double[n];
         double[] y = new double[n];
+        double[] z = new double[n];
         double[] vx = new double[n];
         double[] vy = new double[n];
+        double[] vz = new double[n];
         double[] gm = new double[n];
         double[] radii = new double[n];
         for (int i = 0; i < n; i++) {
@@ -117,20 +125,27 @@ public final class Ephemeris {
                 mass += member.getMass();
                 x[i] += member.getMass() * member.getPosition().getX();
                 y[i] += member.getMass() * member.getPosition().getY();
+                z[i] += member.getMass() * member.getPosition().getZ();
                 vx[i] += member.getMass() * member.getVelocity().getX();
                 vy[i] += member.getMass() * member.getVelocity().getY();
+                vz[i] += member.getMass() * member.getVelocity().getZ();
             }
             x[i] /= mass;
             y[i] /= mass;
+            z[i] /= mass;
             vx[i] /= mass;
             vy[i] /= mass;
+            vz[i] /= mass;
             gm[i] = Constants.GRAVITATIONAL_CONSTANT * mass;
         }
 
         // sample often enough for the fastest orbit round the center
         double sampleInterval = MAX_SAMPLE_INTERVAL;
         for (int i = 1; i < ancestorsFrom; i++) {
-            double d = Math.hypot(x[i] - x[0], y[i] - y[0]);
+            double dx = x[i] - x[0];
+            double dy = y[i] - y[0];
+            double dz = z[i] - z[0];
+            double d = Math.sqrt(dx * dx + dy * dy + dz * dz);
             double period = 2 * Math.PI * Math.sqrt(d * d * d / (gm[0] + gm[i]));
             sampleInterval = Math.min(sampleInterval, period / SAMPLES_PER_ORBIT);
         }
@@ -138,18 +153,22 @@ public final class Ephemeris {
         if ((long) samples * n > MAX_SAMPLES * 10L) {
             throw new IllegalArgumentException("That forecast is too long for orbits this fast");
         }
-        double[] data = new double[samples * n * 4];
+        double[] data = new double[samples * n * STATE_SIZE];
         double h = sampleInterval / STEPS_PER_SAMPLE;
         double[] zero = new double[n];
         double[] ax = new double[n];
         double[] ay = new double[n];
+        double[] az = new double[n];
         for (int sample = 0; sample < samples; sample++) {
-            int base = sample * n * 4;
+            int base = sample * n * STATE_SIZE;
             for (int i = 0; i < n; i++) {
-                data[base + i * 4] = x[i];
-                data[base + i * 4 + 1] = y[i];
-                data[base + i * 4 + 2] = vx[i];
-                data[base + i * 4 + 3] = vy[i];
+                int k = base + i * STATE_SIZE;
+                data[k] = x[i];
+                data[k + 1] = y[i];
+                data[k + 2] = z[i];
+                data[k + 3] = vx[i];
+                data[k + 4] = vy[i];
+                data[k + 5] = vz[i];
             }
             for (int step = 0; step < STEPS_PER_SAMPLE && sample < samples - 1; step++) {
                 for (int stage = 0; stage < 4; stage++) {
@@ -157,15 +176,17 @@ public final class Ephemeris {
                     for (int i = 0; i < n; i++) {
                         x[i] += vx[i] * drift;
                         y[i] += vy[i] * drift;
+                        z[i] += vz[i] * drift;
                     }
                     if (stage == 3) {
                         break;
                     }
-                    Integrator.accelerations(x, y, gm, zero, zero, ax, ay);
+                    Integrator.accelerations(x, y, z, gm, zero, zero, zero, ax, ay, az);
                     double kick = KICK[stage] * h;
                     for (int i = 0; i < n; i++) {
                         vx[i] += ax[i] * kick;
                         vy[i] += ay[i] * kick;
+                        vz[i] += az[i] * kick;
                     }
                 }
             }
@@ -240,7 +261,7 @@ public final class Ephemeris {
 
     /**
      * Fills in every entry's position and velocity at a simulation time.
-     * @param out at least 4 * size() long: x, y, vx, vy for each entry in turn
+     * @param out at least STATE_SIZE * size() long: x, y, z, vx, vy, vz for each entry in turn
      */
     public void stateAt(double time, double[] out) {
         double elapsed = time - startTime;
@@ -263,17 +284,17 @@ public final class Ephemeris {
         double d01 = (-6 * s2 + 6 * s) / dt;
         double d11 = 3 * s2 - 2 * s;
         int n = bodies.size();
-        int a = sample * n * 4;
-        int b = a + n * 4;
+        int a = sample * n * STATE_SIZE;
+        int b = a + n * STATE_SIZE;
         for (int i = 0; i < n; i++) {
-            int k = i * 4;
-            for (int axis = 0; axis < 2; axis++) {
+            int k = i * STATE_SIZE;
+            for (int axis = 0; axis < 3; axis++) {
                 double p0 = data[a + k + axis];
-                double v0 = data[a + k + 2 + axis];
+                double v0 = data[a + k + 3 + axis];
                 double p1 = data[b + k + axis];
-                double v1 = data[b + k + 2 + axis];
+                double v1 = data[b + k + 3 + axis];
                 out[k + axis] = h00 * p0 + h10 * v0 + h01 * p1 + h11 * v1;
-                out[k + 2 + axis] = d00 * p0 + d10 * v0 + d01 * p1 + d11 * v1;
+                out[k + 3 + axis] = d00 * p0 + d10 * v0 + d01 * p1 + d11 * v1;
             }
         }
     }
@@ -282,17 +303,19 @@ public final class Ephemeris {
      * @return one entry's position at a simulation time
      */
     public Vector3D positionAt(int index, double time) {
-        double[] out = new double[bodies.size() * 4];
+        double[] out = new double[bodies.size() * STATE_SIZE];
         stateAt(time, out);
-        return new Vector3D(out[index * 4], out[index * 4 + 1]);
+        int k = index * STATE_SIZE;
+        return new Vector3D(out[k], out[k + 1], out[k + 2]);
     }
 
     /**
      * @return one entry's velocity at a simulation time
      */
     public Vector3D velocityAt(int index, double time) {
-        double[] out = new double[bodies.size() * 4];
+        double[] out = new double[bodies.size() * STATE_SIZE];
         stateAt(time, out);
-        return new Vector3D(out[index * 4 + 2], out[index * 4 + 3]);
+        int k = index * STATE_SIZE + 3;
+        return new Vector3D(out[k], out[k + 1], out[k + 2]);
     }
 }

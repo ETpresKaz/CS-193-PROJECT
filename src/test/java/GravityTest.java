@@ -263,4 +263,27 @@ public class GravityTest {
         assertEquals(1000.0, spacecraft.getPosition().getX(), EPSILON);
         assertEquals(2000.0, spacecraft.getPosition().getY(), EPSILON);
     }
+
+    // 3D: gravity pulls along z too
+    @Test
+    public void testAccelerationAlongZ() {
+        Body earth = createBody("Earth", EARTH_MASS, 0, 0);
+        Body ship = new Body("Ship", SPACECRAFT_MASS, new Vector3D(0, 0, EARTH_RADIUS), Vector3D.ZERO);
+        Vector3D a = Gravity.calculateAcceleration(earth, ship);
+        double g = Constants.GRAVITATIONAL_CONSTANT * EARTH_MASS / (EARTH_RADIUS * EARTH_RADIUS);
+        assertEquals(0.0, a.getX(), EPSILON);
+        assertEquals(0.0, a.getY(), EPSILON);
+        assertEquals(-g, a.getZ(), EPSILON);
+    }
+
+    @Test
+    public void testAccelerationUsesFull3DDistance() {
+        Body earth = createBody("Earth", EARTH_MASS, 0, 0);
+        Body ship = new Body("Ship", SPACECRAFT_MASS, new Vector3D(3e6, 4e6, 12e6), Vector3D.ZERO);
+        Vector3D a = Gravity.calculateAcceleration(earth, ship);
+        double d = 13e6;
+        assertEquals(Constants.GRAVITATIONAL_CONSTANT * EARTH_MASS / (d * d), a.magnitude(), EPSILON);
+        // points straight back at Earth
+        assertEquals(Math.PI, a.angle(ship.getPosition()), 1e-12);
+    }
 }

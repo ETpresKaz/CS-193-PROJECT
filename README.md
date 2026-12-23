@@ -15,12 +15,12 @@ I find space very fascinating, and I want to explore how computer science inters
 - Spacecraft extends Body, adding a BurnMode and a heading. The heading stays fixed in space and only changes when the ship burns.
 
 2. Physics
-- Gravity computes the gravitational acceleration between two bodies, and totalAcceleration sums the pull from every other body.
+- Gravity (in 3D) computes the gravitational acceleration between two bodies, and totalAcceleration sums the pull from every other body.
 - Spacecraft.getThrustAcceleration() turns the BurnMode into acceleration, measured relative to the body being orbited.
 - Integrator advances every planet and moon together with velocity verlet (N-body), so they all pull on each other, then moves each ship through them in as many shorter steps as its orbit needs, so time can run fast without low orbits falling apart.
 
 3. Simulation state
-- World builds the planets and moons from the data file `src/main/resources/solar_system.json`: the Sun, all 8 planets, and 11 moons (the Moon, Phobos, Deimos, Io, Europa, Ganymede, Callisto, Enceladus, Rhea, Titan and Triton). Masses and radii are JPL values, and the planets start where they really were on 2000-01-01. To change the world, edit the JSON; no code changes are needed.
+- World builds the planets and moons from the data file `src/main/resources/solar_system.json`: the Sun, all 8 planets, and 11 moons (the Moon, Phobos, Deimos, Io, Europa, Ganymede, Callisto, Enceladus, Rhea, Titan and Triton). Masses and radii are JPL values, and the planets start where they really were on 2000-01-01. Orbits are tilted in 3D like the real ones: the Moon by 5°, Saturn's moons by 28° in its equator, and Triton backwards at 130°. To change the world, edit the JSON; no code changes are needed.
 - Simulation owns the bodies, the ships and the engine, and updates the simulation. The first celestial body (the Sun) is the top of the body hierarchy, and each other body orbits the parent it names, so new planets and moons can be added in any number. Each step it works out which body each ship is orbiting from the spheres of influence (the Moon's is about 66,000 km), and marks a ship as crashed if it hits a surface while the other ships keep flying.
 - Scenarios launches the numbered ships S1 to S5 around Earth, and builds a few fixed setups the tests use. Everything uses the same solar system; only the ships differ. The solar system starts with zero total momentum so it doesn't drift.
 - Trail records recent positions of the ship and the Moon so their paths can be drawn.
@@ -33,11 +33,11 @@ I find space very fascinating, and I want to explore how computer science inters
 - LunarTransfer plans a trip to the Moon: when to burn (the phase angle and launch window), how hard, where to aim so the ship passes 100 km above the Moon, and the capture burn to stay there.
 - TrajectoryPredictor runs copies of every body forward with the engine off and draws where the ship will coast, including the Moon's pull, plus the predicted closest approach to the Moon.
 - Autopilot flies the transfer planned with T (key G) for one ship (each ship can have its own). For an altitude change it burns, coasts half an orbit and circularizes. For a trip to a moon, back to its planet, to another planet, or from one moon of a planet to another it waits for the launch window, burns, makes small course corrections found by predicting the path ahead, and slows into orbit at the other end. It also sets the time warp so a trip plays out in about a minute. Autopilot holds what every trip shares (burns, capture, time warp, the math log), and each kind of trip has its own class: AltitudeAutopilot, MoonAutopilot (a planet to its moon and back) and SiblingAutopilot (planet to planet, or moon to moon).
-- CourseCorrection finds each course correction by predicting the path after trial burns and bisecting until the closest approach lands on the target height. It works on a copy of the simulation, so in the app it runs on a background thread: simulation time holds still for the moment it takes, while the window keeps drawing and taking keys, and the burn happens at exactly the moment it was worked out for.
+- CourseCorrection finds each course correction by predicting the path after trial burns. It aims on the B-plane in two directions at once: beside the target at the right height (an in-plane burn), and in the target's orbit plane (a normal burn that tilts the path), solving both together with Newton's method. It works on a copy of the simulation, so in the app it runs on a background thread: simulation time holds still for the moment it takes, while the window keeps drawing and taking keys, and the burn happens at exactly the moment it was worked out for.
 - TimeWarp picks the physics time step for the current time warp, growing it above 4096x so high warp stays smooth.
 
 4. Rendering and App
-- Camera converts the coordinates that are in meters into screen pixels, and can zoom and follow a body.
+- Camera converts the 3D coordinates that are in meters into screen pixels, and can zoom, follow a body, and orbit round it from any angle (drag the mouse). The view is orthographic, so sizes and the zoom mean the same at every angle.
 - Renderer draws the canvas, with each planet and moon in the color from the data file (never smaller than a dot, so far planets stay visible), the ship being flown as a white triangle, other ships as blue triangles, wrecks as red crosses, and the trails as faint lines. While a ship is focused every ship on screen is drawn, so a whole fleet around a planet or moon shows; while a planet or moon is focused only ships flying an autopilot trip are.
 - SimulationApp is the JavaFX entry point. The AnimationTimer runs once per frame, reading keys, updating the simulation, moving the camera, and drawing the HUD.
 
@@ -65,6 +65,7 @@ To the right of the view is a panel that shows the math behind what is on screen
 | Esc | Close the search bar, or clear the transfer plan |
 | W / S | Prograde / retrograde burn (only the focused ship) |
 | D / A | Radial out / radial in burn (only the focused ship) |
+| Q / E | Normal / anti-normal burn: tilts the orbit's plane (only the focused ship) |
 | N | Focus on the next ship |
 | F | Focus on the next ship or body |
 | Space | Pause / resume |
@@ -72,6 +73,8 @@ To the right of the view is a panel that shows the math behind what is on screen
 | Scroll, + / - | Zoom in / out |
 | R | Reset zoom to fit the focus |
 | P | Show / hide the focused ship's predicted path (dashed orange line) |
+| Drag the mouse | Turn the camera round whatever it is focused on: sideways to swing round, up and down to tilt between looking down from above and edge-on |
+| V | View from straight above again (the ecliptic seen from the north) |
 
 The app starts with S1 in orbit. The ships' orbits around Earth are:
 

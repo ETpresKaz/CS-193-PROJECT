@@ -209,4 +209,37 @@ public class ScenariosTest {
         simulation.update();
         assertFalse(simulation.hasCrashed(s2));
     }
+
+    // ---------- 3D ----------
+
+    @Test
+    public void shipsOrbitInTheirBodysPlaneTest() {
+        // around Rhea the ship starts in Saturn's equator, the plane Rhea orbits in, going the same way round
+        Simulation simulation = Scenarios.solarSystem(1.0);
+        CelestialBody rhea = simulation.getBody("Rhea");
+        Spacecraft ship = Scenarios.shipInCircularOrbit("Rhea ship", rhea, 100_000, 1.0);
+        Vector3D shipPlane = OrbitalElements.orbitNormal(ship, rhea);
+        Vector3D rheaPlane = OrbitalElements.orbitNormal(rhea, simulation.getBody("Saturn"));
+        assertEquals(0.0, shipPlane.angle(rheaPlane), 1e-9);
+        assertEquals(Math.toRadians(28.05), shipPlane.angle(Vector3D.UNIT_Z), Math.toRadians(0.1));
+        OrbitalElements orbit = OrbitalElements.of(ship, rhea);
+        assertEquals(0.0, orbit.getEccentricity(), 1e-9);
+        assertEquals(rhea.getRadius() + 100_000, orbit.getSemiMajorAxis(), 1e-3);
+    }
+
+    @Test
+    public void shipsAroundTritonGoItsWayRoundTest() {
+        Simulation simulation = Scenarios.solarSystem(1.0);
+        CelestialBody triton = simulation.getBody("Triton");
+        Spacecraft ship = Scenarios.shipInCircularOrbit("Triton ship", triton, 100_000, 0);
+        // Triton orbits Neptune backwards, and so does a ship launched round it
+        assertTrue(OrbitalElements.of(ship, triton).getInclination() > Math.PI / 2);
+    }
+
+    @Test
+    public void shipsAroundEarthStayInTheEclipticTest() {
+        Simulation simulation = Scenarios.solarSystem(1.0);
+        Spacecraft ship = Scenarios.launchShip(simulation, 1);
+        assertEquals(0.0, OrbitalElements.of(ship, simulation.getBody("Earth")).getInclination(), Math.toRadians(0.01));
+    }
 }

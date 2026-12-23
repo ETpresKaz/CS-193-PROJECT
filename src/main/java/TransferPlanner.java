@@ -330,7 +330,7 @@ public final class TransferPlanner {
         double mu = mu(from);
         Vector3D moonR = moon.getPosition().subtract(from.getPosition());
         Vector3D moonV = moon.getVelocity().subtract(from.getVelocity());
-        double moonRate = Math.abs(moonR.crossZ(moonV)) / moonR.magnitudeSquared();
+        double moonRate = moonR.cross(moonV).magnitude() / moonR.magnitudeSquared();
         HohmannTransfer transfer = plan.getTransfer();
         double r1 = transfer.getStartRadius();
         double r2 = plan.getTargetApoapsis();

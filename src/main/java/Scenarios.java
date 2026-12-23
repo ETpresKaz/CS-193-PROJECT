@@ -126,9 +126,12 @@ public final class Scenarios {
     }
 
     /**
-     * A ship on a circular, counterclockwise orbit around a body.
+     * A ship on a circular orbit around a body, in the plane the body itself
+     * orbits in and going round the same way (in the ecliptic around Earth, in
+     * Saturn's equator around Rhea). Around the top body (the Sun) that is the
+     * ecliptic, counterclockwise seen from the north.
      * @param altitude height above the body's surface, in meters
-     * @param angle where on the orbit to start, in radians counterclockwise from +x
+     * @param angle where on the orbit to start, in radians round from the direction of +x
      */
     public static Spacecraft shipInCircularOrbit(String name, CelestialBody body, double altitude, double angle) {
         if (body == null) {
@@ -138,10 +141,16 @@ public final class Scenarios {
         if (r <= body.getRadius()) {
             throw new IllegalArgumentException("Altitude must be above the surface");
         }
-        Vector3D direction = new Vector3D(Math.cos(angle), Math.sin(angle));
+        Vector3D normal = body.getParent() == null ? Vector3D.UNIT_Z : OrbitalElements.orbitNormal(body, body.getParent());
+        // angle 0 is +x laid flat onto the plane (+y if the plane stands straight up across +x)
+        Vector3D zeroAngle = Vector3D.UNIT_X.projectOntoPlane(normal);
+        if (zeroAngle.magnitude() < 1e-6) {
+            zeroAngle = Vector3D.UNIT_Y.projectOntoPlane(normal);
+        }
+        Vector3D direction = zeroAngle.normalize().rotateAbout(normal, angle);
         double speed = Math.sqrt(Constants.GRAVITATIONAL_CONSTANT * body.getMass() / r);
         return new Spacecraft(name, SHIP_MASS, body.getPosition().add(direction.scale(r)),
-                body.getVelocity().add(direction.rotateAboutZ(Math.PI / 2).scale(speed)));
+                body.getVelocity().add(normal.cross(direction).scale(speed)));
     }
 
     private static CelestialBody find(List<CelestialBody> world, String name) {

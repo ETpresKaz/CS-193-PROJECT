@@ -496,4 +496,13 @@ public class Vector3DTest {
         assertEquals(expected.getY(), actual.getY(), EPSILON, "y of " + actual);
         assertEquals(expected.getZ(), actual.getZ(), EPSILON, "z of " + actual);
     }
+
+    @Test
+    public void testProjectOntoPlane() {
+        Vector3D v = new Vector3D(3, 4, 5);
+        assertVector(new Vector3D(3, 4, 0), v.projectOntoPlane(Vector3D.UNIT_Z));
+        // the normal does not have to be unit length, and the result lies in the plane
+        Vector3D normal = new Vector3D(1, 1, 1);
+        assertEquals(0.0, v.projectOntoPlane(normal.scale(7)).dot(normal), EPSILON);
+    }
 }

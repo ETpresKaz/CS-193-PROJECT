@@ -6,7 +6,7 @@ Last updated 2026-12-15.
 
 Every equation the simulator uses, with the Java class that implements it. All quantities are SI: meters, seconds, kilograms, m/s, m/s².
 
-The world is a flat 2D plane with x to the right and y up (the J2000 ecliptic, seen from the north). The camera flips y when drawing to screen pixels. The solar system's barycenter is at the origin.
+The world is 3D, in the J2000 ecliptic frame: the xy plane is the plane of Earth's orbit, x points to the March equinox and z to ecliptic north. The view looks down from +z, with x to the right and y up; the camera flips y when drawing to screen pixels. The solar system's barycenter is at the origin.
 
 | Symbol | Meaning | Units |
 | --- | --- | --- |
@@ -20,7 +20,7 @@ The world is a flat 2D plane with x to the right and y up (the J2000 ecliptic, s
 | Δv | Change in speed from a burn | m/s |
 | dt | Physics time step | s |
 
-Bold letters are vectors (Vector3D.java). The simulation still runs in the xy plane, so the cross product r × v points straight along z, and its z part is the single number rₓvᵧ − rᵧvₓ (Vector3D.crossZ).
+Bold letters are 3D vectors (Vector3D.java). Everything works in 3D. The trip planners measure angles in the plane they matter in, as turns round that plane's normal **n**: the ship's own orbit for a launch window to a moon or an escape, and the departure body's orbit for a window between planets. A target tilted out of that plane is measured where it sits when laid flat onto it, and the course corrections take out the tilt.
 
 ## Gravity and N-body
 
@@ -93,12 +93,12 @@ v_{\text{circ}} = \sqrt{\frac{\mu}{r}}
 
 ### The data
 
-Each body has a mass, a mean radius and a color. Every body except the Sun names its parent and its orbit around that parent: semi-major axis a, eccentricity e, longitude of periapsis ϖ and mean longitude L at the epoch J2000.0 (2000-01-01 12:00 TT).
+Each body has a mass, a mean radius and a color. Every body except the Sun names its parent and its orbit around that parent: semi-major axis a, eccentricity e, inclination i, longitude of the ascending node Ω, longitude of periapsis ϖ and mean longitude L at the epoch J2000.0 (2000-01-01 12:00 TT).
 
 - Masses are GM / G, using JPL's measured GM values. GM is known far more precisely than G or the mass alone.
 - Planet orbits are JPL's (Standish) Keplerian elements for the J2000 ecliptic, so each planet starts where it really was on 2000-01-01.
 - Moon orbits are JPL mean elements. Earth's Moon also starts at its real J2000 place. The other moons' starting angles only spread them around their planet; the file marks these with `startsAtEpoch: false`.
-- The simulator is 2D, so every orbit is flattened into one plane and inclinations are ignored. Triton orbits Neptune backwards, so it is marked `retrograde`.
+- Every orbit is tilted by its inclination i about its ascending node Ω, the line where it crosses the ecliptic going north. The Moon is tilted 5.145°. The other moons orbit in their planet's equator, worked out from the planet's IAU north pole: Saturn's moons are tilted 28° like its rings. Triton is tilted 130°, more than 90°, which means it orbits Neptune backwards.
 
 ### Orbit to position and velocity
 
@@ -116,7 +116,19 @@ M = L - \varpi, \qquad M = E - e \sin E \quad \text{(solved for } E \text{ with 
 \mathbf{r} = r\,(\cos\nu,\ \sin\nu), \qquad \mathbf{v} = \sqrt{\frac{\mu}{a(1-e^2)}}\,(-\sin\nu,\ e + \cos\nu)
 ```
 
-Both vectors are then rotated by ϖ. A retrograde orbit is mirrored across the x axis.
+These lie in the orbit's own plane with periapsis along x. Three rotations turn them into the ecliptic frame (World.toEcliptic): turn periapsis round from the node by the argument of periapsis ω = ϖ − Ω, tilt the plane up by i about the node line, then swing the node line round to Ω:
+
+```math
+\mathbf{r}_{\text{ecliptic}} = R_z(\Omega)\,R_x(i)\,R_z(\omega)\,\mathbf{r}, \qquad \omega = \varpi - \Omega
+```
+
+With i = 0 this is a single turn by ϖ in the xy plane. A flat orbit marked `retrograde` is mirrored across the x axis.
+
+Each rotation about an axis **k** (a unit vector) uses Rodrigues' formula (Vector3D.rotateAbout):
+
+```math
+\mathbf{v}_{\text{rot}} = \mathbf{v}\cos\theta + (\mathbf{k}\times\mathbf{v})\sin\theta + \mathbf{k}\,(\mathbf{k}\cdot\mathbf{v})(1-\cos\theta)
+```
 
 ### Barycenters and zero momentum
 
@@ -180,7 +192,7 @@ Eccentricity vector, which points toward periapsis. Its length e is 0 for a circ
 \mathbf{e} = \frac{\left(v^{2} - \frac{\mu}{r}\right)\mathbf{r} - (\mathbf{r}\cdot\mathbf{v})\,\mathbf{v}}{\mu}
 ```
 
-Specific angular momentum, a single number in 2D:
+Specific angular momentum (OrbitalElements still uses only its z part, as the planners do):
 
 ```math
 h = \mathbf{r} \times \mathbf{v}
@@ -398,31 +410,49 @@ On a hyperbola the outgoing direction lies ν∞ past periapsis, so the burn hap
 \text{hyperbola: } \cosh F = \frac{1 - r/a}{e},\quad M = e\sinh F - F,\quad t = \frac{M}{\sqrt{\mu/(-a)^{3}}}
 ```
 
-**Course corrections.** Twice during the coast, the autopilot searches for a small prograde or retrograde burn that makes the predicted closest approach land on the target. It runs the trajectory predictor with different trial burns and uses this error:
+**Course corrections** (CourseCorrection.java). Twice during the coast, the autopilot searches for a small burn that makes the predicted pass land on the target. It runs the trajectory predictor with different trial burns and measures each pass on the **B-plane**: the plane through the destination at right angles to the ship's incoming asymptote, the straight line it would follow if the destination had no gravity. Where that line crosses the plane, the B-vector, moves smoothly as the burn changes, which the closest point of the bent path does not. From the ship's position **r** and velocity **v** relative to the destination at closest approach:
 
 ```math
-f(\Delta v) = s(\Delta v)\, d_{\min}(\Delta v) - s_{\text{target}}\, r_{\text{target}}
+v_\infty^2 = v^2 - \frac{2\mu}{r}, \qquad \mathbf{h} = \mathbf{r}\times\mathbf{v}, \qquad \mathbf{e} = \frac{\left(v^2 - \frac{\mu}{r}\right)\mathbf{r} - (\mathbf{r}\cdot\mathbf{v})\,\mathbf{v}}{\mu}
 ```
 
-Here d<sub>min</sub> is the predicted closest distance to the body's center and s = ±1 is the direction the ship swings around it. The sign keeps f smooth as the aim moves across the body. The search widens until f changes sign, then halves the range until the miss is under 5 km. Corrections in testing were 0.17 m/s outbound and 68.75 m/s on the way home.
+```math
+\hat{\mathbf{S}} = \frac{\hat{\mathbf{e}}}{e} + \sqrt{1 - \frac{1}{e^2}}\;\hat{\mathbf{h}}\times\hat{\mathbf{e}}, \qquad \mathbf{B} = \frac{h}{v_\infty}\,\hat{\mathbf{S}}\times\hat{\mathbf{h}}
+```
+
+**Ŝ** is the incoming direction. The B-vector is split into across, in the trip's plane (normal **n**: the moon's orbit on a moon trip, the destination's orbit between planets), and over, out of it:
+
+```math
+\hat{\mathbf{T}} = \frac{\hat{\mathbf{S}}\times\mathbf{n}}{|\hat{\mathbf{S}}\times\mathbf{n}|}, \quad \hat{\mathbf{R}} = \hat{\mathbf{S}}\times\hat{\mathbf{T}}, \qquad B_T = \mathbf{B}\cdot\hat{\mathbf{T}}, \quad B_R = \mathbf{B}\cdot\hat{\mathbf{R}}
+```
+
+To swing past at the target radius r<sub>p</sub>, going round the chosen way (s = ±1), the aim is
+
+```math
+B_T = s\, r_p\sqrt{1 + \frac{2\mu}{r_p v_\infty^2}}, \qquad B_R = 0
+```
+
+First an in-plane burn (prograde, or radial between planets) is found for B<sub>T</sub> alone: the search widens until the error changes sign, then halves the range until it is under 5 km. Then a normal burn, at right angles to the orbit's plane, is added, and both are solved together with Newton's method: a normal burn also shifts the arrival time, which moves B<sub>T</sub>, so fixing one at a time would keep undoing the other. Each step measures how far 1 m/s more along each burn moves both misses (a 2 × 2 Jacobian **J**), solves **J** Δ**x** = −**f**, and halves the step while it makes the miss worse. The burn is flown with the ship pointed once along the sum of the two and held there, so it matches the instant change the search predicted.
+
+The Moon's orbit is tilted 5° from the ship's, so the first correction on the way out is mostly a normal burn: 51 m/s normal and 2 m/s prograde in testing. The ship ends up orbiting the Moon within 2° of the Moon's own orbit plane.
 
 **Between planets.** The autopilot counts down to the launch window. Half a parking orbit before it, it waits for the escape point, using the "leaving the Moon" formulas with the planet's own direction of motion (forwards or backwards) and the window's v∞. Then it makes three corrections:
 
-1. once free of the planet's sphere of influence;
-2. halfway there;
+1. once free of the planet's sphere of influence (in its plane only: on a transfer of nearly half an orbit, tilting the plane this early hardly moves the far end);
+2. halfway there, with the normal burn that tilts the path into the target's orbit plane;
 3. four days out.
 
 The first two are predicted on the planet forecast, with the ship's step set like the ships' own steps (0.3% of its closest time scale). A prediction over a 30-year trip takes a few milliseconds. The last one is predicted with full gravity, moons included.
 
 A prograde burn is not always enough between planets. The transfer runs almost alongside the target's orbit, so a speed change moves the meeting time as much as the aim, and the miss distance can bottom out short of the target. So radial burns are tried as well. Any answer the search closes on that doesn't actually land (where the closest approach jumps to a different moment) is thrown away, and the smallest burn that lands is used. Flying S1 from 400 km at full warp in testing:
 
-| To | Trip | Corrections | Ends at | Delta-v used (plan) |
+| To | Trip | Corrections | Ends at | Delta-v used |
 | --- | --- | --- | --- | --- |
-| Mars | 227 days | 50, 1.7, 3.0 m/s | 162 km, e = 0.009 | 5,926 (5,877) m/s |
-| Venus | 145 days | 0, 93, 1.5 m/s | 279 km, e = 0.008 | 6,869 (6,778) m/s |
-| Mercury | 97 days | 115, 0.3, 1.6 m/s | 510 km, e = 0.0001 (rounded off) | 13,922 (14,675) m/s |
-| Jupiter | 2.6 years | 162, 0.2, 5 m/s | 4,719 km, e = 0.0005 (rounded off) | 25,002 (23,869) m/s |
-| Neptune | 28.5 years | 306, 0.5, 4.5 m/s | 1,124 km, e = 0.010 | 15,689 (15,339) m/s |
+| Mars | 228 days | 53, 806, 2.6 m/s | 163 km | 6,763 m/s |
+| Venus | 145 days | 0, 920, 2.5 m/s | 279 km | 7,949 m/s |
+| Mercury | 96 days | 124, 1,960, 1.6 m/s | 583 km (rounded off) | 16,465 m/s |
+
+The middle correction is the plane change. It depends on how far off Earth's orbit plane the target is when the ship arrives: in this window Mars is 5.9 million km below it (its orbit is tilted 1.85°), so tilting into Mars's plane costs v Δi ≈ 23 km/s × 0.027 ≈ 0.6 km/s at the ideal point and 0.8 km/s halfway. Mercury's orbit is tilted 7°, so its plane change costs about 2 km/s.
 
 **Moon trips need finer steps.** Enceladus goes round Saturn in 33 hours. At the planets' longest step, 300 s, its simulated position drifts about 70 km from the true one in a day, which is more than the 50 km capture altitude. During a trip to a moon, the autopilot caps the step at 1/5000 of the destination moon's orbit: 24 s for Enceladus, about 60 s for Europa. Moon trips take a few days, so this costs little.
 

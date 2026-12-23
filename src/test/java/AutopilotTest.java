@@ -39,6 +39,11 @@ public class AutopilotTest {
         assertEquals(1.0, simulation.getShip().getThrottle());
         // the trip takes about 4.6 days plus the wait for the window
         assertTrue(simulation.getSimulationTime() > 4 * 86400 && simulation.getSimulationTime() < 6 * 86400);
+        // the Moon's orbit is tilted 5 degrees from the ship's; the corrections bring the ship into the
+        // Moon's plane, so it ends up orbiting the Moon in (close to) that plane
+        Vector3D moonPlane = OrbitalElements.orbitNormal(moon, simulation.getBody("Earth"));
+        assertTrue(orbit.getNormal().angle(moonPlane) < Math.toRadians(3),
+                "lunar orbit should lie near the Moon's plane: " + Math.toDegrees(orbit.getNormal().angle(moonPlane)));
     }
 
     @Test
@@ -281,8 +286,9 @@ public class AutopilotTest {
         CelestialBody mars = simulation.getBody("Mars");
         OrbitalElements orbit = OrbitalElements.of(ship, mars);
         assertEquals(TransferPlanner.captureAltitude(mars), orbit.getSemiMajorAxis() - mars.getRadius(), 50_000);
-        // about 3.4 km/s to leave Earth, 2.4 km/s to stop at Mars, a little for corrections
-        assertEquals(5_900, ship.getTotalDeltaV(), 300);
+        // about 3.4 km/s to leave Earth, 0.8 km/s halfway there to tilt into Mars's orbit plane
+        // (Mars is 5.9 million km below Earth's when the ship arrives), 2.5 km/s to stop at Mars
+        assertEquals(6_750, ship.getTotalDeltaV(), 300);
     }
 
     @Test
@@ -295,9 +301,10 @@ public class AutopilotTest {
 
     @Test
     public void flyEarthToMercuryTest() {
-        // the 8 km/s capture is far longer than the flyby, so it is rounded off with a second burn at apoapsis
+        // the 8 km/s capture is far longer than the flyby, so it is rounded off with a second burn at apoapsis;
+        // Mercury's orbit is tilted 7 degrees, and tilting into it halfway costs about 2 km/s more
         Simulation simulation = flyFromEarthTo("Mercury");
-        assertTrue(simulation.getShip().getTotalDeltaV() < 16_000);
+        assertTrue(simulation.getShip().getTotalDeltaV() < 17_000);
     }
 
     @Test

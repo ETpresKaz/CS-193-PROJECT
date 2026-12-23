@@ -236,4 +236,61 @@ public class IntegratorTest {
         double velocitySquared = ship.getVelocity().magnitudeSquared();
         return 0.5 * velocitySquared - (G * earth.getMass() / radius);
     }
+
+    // ---------- 3D ----------
+
+    /** A circular low Earth orbit tilted 45 degrees about the x axis. */
+    private Body createTiltedShip() {
+        double tilt = Math.toRadians(45);
+        double orbitalVelocity = Math.sqrt(G * EARTH_MASS / ORBIT_RADIUS);
+        return new Body("Ship", 1000, new Vector3D(ORBIT_RADIUS, 0),
+                new Vector3D(0, orbitalVelocity).rotateAbout(Vector3D.UNIT_X, tilt));
+    }
+
+    @Test
+    public void tiltedOrbitKeepsItsPlaneTest() {
+        Body earth = createEarth();
+        Body ship = createTiltedShip();
+        Vector3D plane = ship.getPosition().cross(ship.getVelocity()).normalize();
+        double period = 2 * Math.PI * Math.sqrt(Math.pow(ORBIT_RADIUS, 3) / (G * EARTH_MASS));
+        double highest = 0;
+        for (int i = 0; i < Math.round(period); i++) {
+            integrator.step(earth, ship, 1.0);
+            highest = Math.max(highest, ship.getPosition().getZ());
+        }
+        Vector3D after = ship.getPosition().cross(ship.getVelocity()).normalize();
+        assertEquals(0.0, plane.angle(after), 1e-9, "the orbit plane should not turn");
+        assertEquals(ORBIT_RADIUS, ship.getPosition().magnitude(), 1000.0);
+        // a quarter of the way round it is as far above the equator as a 45 degree tilt allows
+        assertEquals(ORBIT_RADIUS * Math.sin(Math.toRadians(45)), highest, 1000.0);
+    }
+
+    @Test
+    public void stepSystemMovesShipsIn3DTest() {
+        Body earth = createEarth();
+        Body ship = createTiltedShip();
+        Body reference = createTiltedShip();
+        Body fixedEarth = createEarth();
+        for (int i = 0; i < 600; i++) {
+            integrator.stepSystem(java.util.List.of(earth), new double[] {6.371e6}, java.util.List.of(ship), null, 1.0);
+            integrator.step(fixedEarth, reference, 1.0);
+        }
+        assertTrue(ship.getPosition().getZ() > 1e6, "the ship climbs out of the xy plane");
+        assertEquals(0.0, ship.getPosition().distanceTo(reference.getPosition()), 1.0);
+    }
+
+    @Test
+    public void nBodyConservesMomentumIn3DTest() {
+        Body a = new Body("A", 5e24, new Vector3D(0, 0, 0), new Vector3D(0, -10, 3));
+        Body b = new Body("B", 1e23, new Vector3D(3e8, 0, 5e7), new Vector3D(0, 1000, -200));
+        Body c = new Body("C", 1e22, new Vector3D(-2e8, 1e8, -4e7), new Vector3D(300, -500, 800));
+        java.util.List<Body> bodies = java.util.List.of(a, b, c);
+        Vector3D before = momentum(bodies);
+        for (int i = 0; i < 1000; i++) {
+            integrator.stepAll(bodies, null, 60.0);
+        }
+        Vector3D after = momentum(bodies);
+        assertTrue(Math.abs(c.getPosition().getZ() + 4e7) > 1e6, "C moved along z");
+        assertEquals(0.0, after.subtract(before).magnitude(), 1e14);
+    }
 }

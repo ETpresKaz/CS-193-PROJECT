@@ -95,4 +95,25 @@ public class EphemerisTest {
         Vector3D later = jupiter.positionAt(1, t).subtract(jupiter.positionAt(0, t));
         assertEquals(0, start.distanceTo(later), 2_000_000);
     }
+
+    @Test
+    public void forecastsHeightAboveTheEclipticTest() {
+        // Mercury's orbit is tilted 7 degrees, so it rises and sinks out of the xy plane
+        Simulation simulation = Scenarios.solarSystem(300);
+        Ephemeris ephemeris = Ephemeris.of(simulation, 50 * 86400);
+        CelestialBody mercury = simulation.getBody("Mercury");
+        simulation.start();
+        // run until Mercury is more than 3 million km above or below the ecliptic (it peaks near 7 million)
+        Vector3D actual = mercury.getPosition().subtract(simulation.getCentralBody().getPosition());
+        while (Math.abs(actual.getZ()) < 3e9 && simulation.getSimulationTime() < 45 * 86400) {
+            simulation.update();
+            actual = mercury.getPosition().subtract(simulation.getCentralBody().getPosition());
+        }
+        assertTrue(Math.abs(actual.getZ()) >= 3e9, "Mercury should leave the ecliptic: " + actual.getZ());
+        double time = simulation.getSimulationTime();
+        Vector3D forecast = ephemeris.positionAt(1, time).subtract(ephemeris.positionAt(0, time));
+        assertEquals(actual.getZ(), forecast.getZ(), 20_000);
+        assertEquals(mercury.getVelocity().getZ() - simulation.getCentralBody().getVelocity().getZ(),
+                ephemeris.velocityAt(1, time).getZ() - ephemeris.velocityAt(0, time).getZ(), 0.05);
+    }
 }

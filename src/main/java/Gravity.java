@@ -2,7 +2,7 @@ import java.util.List;
 
 /**
  * Gravity class
- * Calculates the gravitational acceleration between two bodies in a 2D space.
+ * Calculates the gravitational acceleration between two bodies in 3D space.
  * @author Ethan Kazenske
  * @version 1.0
  * @since 2026-11-23
@@ -26,7 +26,8 @@ public class Gravity {
         Vector3D objectPosition = target.getPosition();
         double dx = planetPosition.getX() - objectPosition.getX();
         double dy = planetPosition.getY() - objectPosition.getY();
-        double distanceSquared = dx * dx + dy * dy;
+        double dz = planetPosition.getZ() - objectPosition.getZ();
+        double distanceSquared = dx * dx + dy * dy + dz * dz;
         if (distanceSquared == 0) {
             throw new IllegalArgumentException("Source and target cannot occupy the same position");
         }
@@ -35,8 +36,9 @@ public class Gravity {
 
         double ax = scale * dx;
         double ay = scale * dy;
+        double az = scale * dz;
 
-        return new Vector3D(ax, ay);
+        return new Vector3D(ax, ay, az);
     }
 
     /**
@@ -50,7 +52,7 @@ public class Gravity {
         if (bodies == null) {
             throw new IllegalArgumentException("Body list cannot be null");
         }
-        Vector3D total = new Vector3D(0, 0);
+        Vector3D total = Vector3D.ZERO;
         for (Body source : bodies) {
             if (source == null) {
                 throw new IllegalArgumentException("Body list cannot contain null");

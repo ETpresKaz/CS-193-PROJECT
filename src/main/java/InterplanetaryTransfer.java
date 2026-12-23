@@ -25,6 +25,12 @@ import java.util.WeakHashMap;
  * point when the ship arrives. The angle between them is followed forward in
  * time until it crosses zero, then the crossing is found by bisection.
  *
+ * The window is found in the plane of the first body's orbit: every position
+ * and velocity is turned into coordinates (x, y) in that plane and z out of
+ * it, and only x and y are used. For two moons in their planet's equator that
+ * is exact; between planets a few degrees apart the course corrections take
+ * out what is left.
+ *
  * Course corrections. predictClosestApproach runs the ship's path forward
  * through the forecast, with its step size set by its closest encounter, and
  * reports the closest approach to the target.
@@ -40,6 +46,42 @@ public final class InterplanetaryTransfer {
     private static final int SCAN_STEPS = 720;
     private static final double PREDICT_STEP_FRACTION = 0.003;
     private static final double PREDICT_MIN_STEP = 1.0;
+    private static final int S = Ephemeris.STATE_SIZE;
+
+    /**
+     * A plane to measure in: x along e1, y along e2, z along the normal n.
+     */
+    private record Plane(Vector3D e1, Vector3D e2, Vector3D n) {
+
+        /** The plane of a body's orbit around its parent, x as near to +x as it can be. */
+        static Plane ofOrbit(Vector3D r, Vector3D v) {
+            Vector3D n = r.cross(v).normalize();
+            Vector3D e1 = Vector3D.UNIT_X.projectOntoPlane(n);
+            if (e1.magnitude() < 1e-6) {
+                e1 = Vector3D.UNIT_Y.projectOntoPlane(n);
+            }
+            e1 = e1.normalize();
+            return new Plane(e1, n.cross(e1), n);
+        }
+
+        /** Rewrites every entry of a forecast state array in this plane's coordinates. */
+        void apply(double[] state) {
+            for (int k = 0; k < state.length; k += 3) {
+                double x = state[k];
+                double y = state[k + 1];
+                double z = state[k + 2];
+                state[k] = e1.getX() * x + e1.getY() * y + e1.getZ() * z;
+                state[k + 1] = e2.getX() * x + e2.getY() * y + e2.getZ() * z;
+                state[k + 2] = n.getX() * x + n.getY() * y + n.getZ() * z;
+            }
+        }
+    }
+
+    /** The forecast at a time, in the plane's coordinates. */
+    private static void stateAt(Ephemeris ephemeris, Plane plane, double time, double[] state) {
+        ephemeris.stateAt(time, state);
+        plane.apply(state);
+    }
 
     private static final Map<Simulation, Map<String, Window>> CACHE = new WeakHashMap<>();
 
@@ -72,8 +114,11 @@ public final class InterplanetaryTransfer {
      * @param time simulation time of the closest approach
      * @param hit true if the path runs into the body
      * @param speed speed relative to the body at the closest approach, m/s
+     * @param relativePosition the ship's position relative to the body at the closest approach
+     * @param relativeVelocity the ship's velocity relative to the body at the closest approach
      */
-    public record Approach(double signedDistance, double time, boolean hit, double speed) { }
+    public record Approach(double signedDistance, double time, boolean hit, double speed, Vector3D relativePosition,
+            Vector3D relativeVelocity) { }
 
     /**
      * Whether both bodies orbit the same body, which is what this plans.
@@ -118,9 +163,11 @@ public final class InterplanetaryTransfer {
         Vector3D fromV = from.getVelocity().subtract(sun.getVelocity());
         Vector3D targetR = target.getPosition().subtract(sun.getPosition());
         Vector3D targetV = target.getVelocity().subtract(sun.getVelocity());
-        double sense = fromR.crossZ(fromV) >= 0 ? 1.0 : -1.0;
-        double fromRate = sense * fromR.crossZ(fromV) / fromR.magnitudeSquared();
-        double targetRate = sense * targetR.crossZ(targetV) / targetR.magnitudeSquared();
+        // measured round the first body's orbit normal, so it always goes the positive way
+        Plane plane = Plane.ofOrbit(fromR, fromV);
+        double sense = 1.0;
+        double fromRate = fromR.cross(fromV).magnitude() / fromR.magnitudeSquared();
+        double targetRate = targetR.cross(targetV).dot(plane.n()) / targetR.magnitudeSquared();
         double closing = Math.abs(targetRate - fromRate);
         if (closing == 0) {
             return null;
@@ -141,14 +188,14 @@ public final class InterplanetaryTransfer {
         int sunIndex = 0;
         int fromIndex = ephemeris.indexOf(from);
         int targetIndex = ephemeris.indexOf(target);
-        double[] state = new double[ephemeris.size() * 4];
+        double[] state = new double[ephemeris.size() * S];
 
         double step = scanSpan / SCAN_STEPS;
         double previousTime = now;
-        Shot previous = shoot(ephemeris, state, sunIndex, fromIndex, targetIndex, now, outward, mu);
+        Shot previous = shoot(ephemeris, plane, state, sunIndex, fromIndex, targetIndex, now, outward, mu);
         for (int i = 1; i <= SCAN_STEPS; i++) {
             double time = now + i * step;
-            Shot shot = shoot(ephemeris, state, sunIndex, fromIndex, targetIndex, time, outward, mu);
+            Shot shot = shoot(ephemeris, plane, state, sunIndex, fromIndex, targetIndex, time, outward, mu);
             if (previous != null && shot != null && Math.signum(previous.phaseError) != Math.signum(shot.phaseError)
                     && Math.abs(previous.phaseError - shot.phaseError) < Math.PI) {
                 // a real crossing (not the jump from +180 to -180 degrees): bisect it
@@ -157,7 +204,7 @@ public final class InterplanetaryTransfer {
                 double lowError = previous.phaseError;
                 for (int k = 0; k < 50; k++) {
                     double mid = (low + high) / 2;
-                    Shot midShot = shoot(ephemeris, state, sunIndex, fromIndex, targetIndex, mid, outward, mu);
+                    Shot midShot = shoot(ephemeris, plane, state, sunIndex, fromIndex, targetIndex, mid, outward, mu);
                     if (midShot == null) {
                         break;
                     }
@@ -169,13 +216,13 @@ public final class InterplanetaryTransfer {
                     }
                 }
                 double departure = (low + high) / 2;
-                Shot best = shoot(ephemeris, state, sunIndex, fromIndex, targetIndex, departure, outward, mu);
+                Shot best = shoot(ephemeris, plane, state, sunIndex, fromIndex, targetIndex, departure, outward, mu);
                 if (best == null) {
                     best = shot;
                     departure = time;
                 }
-                double currentPhase = phase(ephemeris, state, sunIndex, fromIndex, targetIndex, now, sense);
-                double requiredPhase = phase(ephemeris, state, sunIndex, fromIndex, targetIndex, departure, sense);
+                double currentPhase = phase(ephemeris, plane, state, sunIndex, fromIndex, targetIndex, now, sense);
+                double requiredPhase = phase(ephemeris, plane, state, sunIndex, fromIndex, targetIndex, departure, sense);
                 return new Window(departure, best.vInfinityOut, outward, best.arrivalTime - departure,
                         best.vInfinityIn, currentPhase, requiredPhase, synodic);
             }
@@ -195,13 +242,13 @@ public final class InterplanetaryTransfer {
         private double vInfinityIn;
     }
 
-    private static Shot shoot(Ephemeris ephemeris, double[] state, int sun, int from, int target, double time,
+    private static Shot shoot(Ephemeris ephemeris, Plane plane, double[] state, int sun, int from, int target, double time,
             boolean outward, double mu) {
-        ephemeris.stateAt(time, state);
-        double rx = state[from * 4] - state[sun * 4];
-        double ry = state[from * 4 + 1] - state[sun * 4 + 1];
-        double bvx = state[from * 4 + 2] - state[sun * 4 + 2];
-        double bvy = state[from * 4 + 3] - state[sun * 4 + 3];
+        stateAt(ephemeris, plane, time, state);
+        double rx = state[from * S] - state[sun * S];
+        double ry = state[from * S + 1] - state[sun * S + 1];
+        double bvx = state[from * S + 3] - state[sun * S + 3];
+        double bvy = state[from * S + 4] - state[sun * S + 4];
         double r = Math.hypot(rx, ry);
         double planetSpeed = Math.hypot(bvx, bvy);
         double dx = bvx / planetSpeed;
@@ -219,9 +266,9 @@ public final class InterplanetaryTransfer {
             if (shot.arrivalTime > ephemeris.getEndTime()) {
                 return null;
             }
-            ephemeris.stateAt(shot.arrivalTime, state);
+            stateAt(ephemeris, plane, shot.arrivalTime, state);
             targetDistance = distance(state, sun, target);
-            ephemeris.stateAt(time, state);
+            stateAt(ephemeris, plane, time, state);
         }
         double vx = dx * speed;
         double vy = dy * speed;
@@ -239,9 +286,9 @@ public final class InterplanetaryTransfer {
         double uy = outward ? -ey / e : ey / e;
         shot.vInfinityOut = Math.abs(speed - planetSpeed);
 
-        ephemeris.stateAt(shot.arrivalTime, state);
-        double tx = state[target * 4] - state[sun * 4];
-        double ty = state[target * 4 + 1] - state[sun * 4 + 1];
+        stateAt(ephemeris, plane, shot.arrivalTime, state);
+        double tx = state[target * S] - state[sun * S];
+        double ty = state[target * S + 1] - state[sun * S + 1];
         double sense = Math.signum(h);
         shot.phaseError = sense * Math.atan2(ux * ty - uy * tx, ux * tx + uy * ty);
         // at the far point the ship moves at |h| / R, at right angles to the Sun
@@ -249,8 +296,8 @@ public final class InterplanetaryTransfer {
         double arriveSpeed = Math.abs(h) / R;
         double svx = -uy * sense * arriveSpeed;
         double svy = ux * sense * arriveSpeed;
-        double tvx = state[target * 4 + 2] - state[sun * 4 + 2];
-        double tvy = state[target * 4 + 3] - state[sun * 4 + 3];
+        double tvx = state[target * S + 3] - state[sun * S + 3];
+        double tvy = state[target * S + 4] - state[sun * S + 4];
         shot.vInfinityIn = Math.hypot(svx - tvx, svy - tvy);
         return shot;
     }
@@ -316,19 +363,22 @@ public final class InterplanetaryTransfer {
     }
 
     private static double distance(double[] state, int a, int b) {
-        return Math.hypot(state[b * 4] - state[a * 4], state[b * 4 + 1] - state[a * 4 + 1]);
+        double dx = state[b * S] - state[a * S];
+        double dy = state[b * S + 1] - state[a * S + 1];
+        double dz = state[b * S + 2] - state[a * S + 2];
+        return Math.sqrt(dx * dx + dy * dy + dz * dz);
     }
 
     /**
      * @return how far the target leads the first planet at a time, 0 to 2 pi, measured the way they go round
      */
-    private static double phase(Ephemeris ephemeris, double[] state, int sun, int from, int target, double time,
+    private static double phase(Ephemeris ephemeris, Plane plane, double[] state, int sun, int from, int target, double time,
             double sense) {
-        ephemeris.stateAt(time, state);
-        double fx = state[from * 4] - state[sun * 4];
-        double fy = state[from * 4 + 1] - state[sun * 4 + 1];
-        double tx = state[target * 4] - state[sun * 4];
-        double ty = state[target * 4 + 1] - state[sun * 4 + 1];
+        stateAt(ephemeris, plane, time, state);
+        double fx = state[from * S] - state[sun * S];
+        double fy = state[from * S + 1] - state[sun * S + 1];
+        double tx = state[target * S] - state[sun * S];
+        double ty = state[target * S + 1] - state[sun * S + 1];
         double angle = sense * Math.atan2(fx * ty - fy * tx, fx * tx + fy * ty);
         return angle < 0 ? angle + TWO_PI : angle;
     }
@@ -351,59 +401,73 @@ public final class InterplanetaryTransfer {
         }
         double endTime = Math.min(startTime + duration, ephemeris.getEndTime());
         int n = ephemeris.size();
-        double[] state = new double[n * 4];
+        double[] state = new double[n * S];
         double x = position.getX();
         double y = position.getY();
+        double z = position.getZ();
         double vx = velocity.getX();
         double vy = velocity.getY();
+        double vz = velocity.getZ();
         double time = startTime;
-        double[] acceleration = new double[3];
-        boolean hit = accelerate(ephemeris, state, time, x, y, vx, vy, acceleration);
+        double[] acceleration = new double[4];
+        boolean hit = accelerate(ephemeris, state, time, x, y, z, vx, vy, vz, acceleration);
         double best = Double.POSITIVE_INFINITY;
         double bestTime = time;
         double bestSide = 1;
         double bestSpeed = 0;
+        Vector3D bestR = position.subtract(new Vector3D(state[target * S], state[target * S + 1], state[target * S + 2]));
+        Vector3D bestV = velocity.subtract(new Vector3D(state[target * S + 3], state[target * S + 4], state[target * S + 5]));
         while (!hit && time < endTime) {
-            double h = Math.min(acceleration[2], endTime - time);
+            double h = Math.min(acceleration[3], endTime - time);
             double ax = acceleration[0];
             double ay = acceleration[1];
+            double az = acceleration[2];
             x += vx * h + 0.5 * ax * h * h;
             y += vy * h + 0.5 * ay * h * h;
+            z += vz * h + 0.5 * az * h * h;
             time += h;
-            hit = accelerate(ephemeris, state, time, x, y, vx, vy, acceleration);
+            hit = accelerate(ephemeris, state, time, x, y, z, vx, vy, vz, acceleration);
             vx += 0.5 * (ax + acceleration[0]) * h;
             vy += 0.5 * (ay + acceleration[1]) * h;
-            double rx = x - state[target * 4];
-            double ry = y - state[target * 4 + 1];
-            double d = Math.hypot(rx, ry);
+            vz += 0.5 * (az + acceleration[2]) * h;
+            double rx = x - state[target * S];
+            double ry = y - state[target * S + 1];
+            double rz = z - state[target * S + 2];
+            double d = Math.sqrt(rx * rx + ry * ry + rz * rz);
             if (d < best) {
                 best = d;
                 bestTime = time;
-                double rvx = vx - state[target * 4 + 2];
-                double rvy = vy - state[target * 4 + 3];
+                double rvx = vx - state[target * S + 3];
+                double rvy = vy - state[target * S + 4];
+                double rvz = vz - state[target * S + 5];
+                // which way round the target, seen from +z (the z part of r x v)
                 bestSide = rx * rvy - ry * rvx >= 0 ? 1 : -1;
-                bestSpeed = Math.hypot(rvx, rvy);
+                bestSpeed = Math.sqrt(rvx * rvx + rvy * rvy + rvz * rvz);
+                bestR = new Vector3D(rx, ry, rz);
+                bestV = new Vector3D(rvx, rvy, rvz);
             }
         }
-        return new Approach(bestSide * best, bestTime, hit, bestSpeed);
+        return new Approach(bestSide * best, bestTime, hit, bestSpeed, bestR, bestV);
     }
 
     /**
      * Gravity from every entry at a time, and the next step size.
-     * @param out ax, ay, step
+     * @param out ax, ay, az, step
      * @return true if the point is inside an entry's main body
      */
     private static boolean accelerate(Ephemeris ephemeris, double[] state, double time, double x, double y,
-            double vx, double vy, double[] out) {
+            double z, double vx, double vy, double vz, double[] out) {
         ephemeris.stateAt(time, state);
         double ax = 0;
         double ay = 0;
+        double az = 0;
         double shortest = Double.POSITIVE_INFINITY;
         boolean inside = false;
         for (int i = 0; i < ephemeris.size(); i++) {
-            double dx = state[i * 4] - x;
-            double dy = state[i * 4 + 1] - y;
-            double d2 = dx * dx + dy * dy;
+            double dx = state[i * S] - x;
+            double dy = state[i * S + 1] - y;
+            double dz = state[i * S + 2] - z;
+            double d2 = dx * dx + dy * dy + dz * dz;
             double d = Math.sqrt(d2);
             if (d <= ephemeris.getRadius(i)) {
                 inside = true;
@@ -411,17 +475,20 @@ public final class InterplanetaryTransfer {
             double gm = ephemeris.getGm(i);
             ax += gm * dx / (d2 * d);
             ay += gm * dy / (d2 * d);
-            double rvx = vx - state[i * 4 + 2];
-            double rvy = vy - state[i * 4 + 3];
+            az += gm * dz / (d2 * d);
+            double rvx = vx - state[i * S + 3];
+            double rvy = vy - state[i * S + 4];
+            double rvz = vz - state[i * S + 5];
             shortest = Math.min(shortest, d2 * d / gm);
-            double speed2 = rvx * rvx + rvy * rvy;
+            double speed2 = rvx * rvx + rvy * rvy + rvz * rvz;
             if (speed2 > 0) {
                 shortest = Math.min(shortest, d2 / speed2);
             }
         }
         out[0] = ax;
         out[1] = ay;
-        out[2] = Math.max(PREDICT_MIN_STEP, Math.min(ephemeris.getSampleInterval(), PREDICT_STEP_FRACTION * Math.sqrt(shortest)));
+        out[2] = az;
+        out[3] = Math.max(PREDICT_MIN_STEP, Math.min(ephemeris.getSampleInterval(), PREDICT_STEP_FRACTION * Math.sqrt(shortest)));
         return inside;
     }
 }

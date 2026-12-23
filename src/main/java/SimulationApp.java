@@ -11,6 +11,7 @@ import javafx.scene.control.TextField;
 import javafx.scene.input.KeyCode;
 import javafx.scene.input.KeyEvent;
 import javafx.scene.input.MouseButton;
+import javafx.scene.input.MouseEvent;
 import javafx.scene.input.ScrollEvent;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Region;
@@ -61,6 +62,8 @@ public class SimulationApp extends Application {
     private static final double PLANNER_X = WINDOW_WIDTH - 470;
     private static final double KEY_ZOOM_FACTOR = 1.25;
     private static final double SCROLL_ZOOM_SENSITIVITY = 0.005;
+    // dragging the mouse 1 pixel turns the camera this far round its focus
+    private static final double DRAG_ROTATE_SENSITIVITY = Math.toRadians(0.4);
     private static final int PREDICTION_INTERVAL_FRAMES = 6;
     private static final double MAX_PREDICTION_TIME = 30 * 86400.0;
     private static final double ESCAPE_PREDICTION_TIME = 10 * 86400.0;
@@ -80,6 +83,9 @@ public class SimulationApp extends Application {
     private double timeWarp;
     private double timeAccumulator;
     private long lastFrameTime;
+    // where the last mouse drag event was, to turn the camera by how far it moved
+    private double dragX;
+    private double dragY;
     private final Set<KeyCode> heldKeys = new HashSet<>();
     // what the camera follows; a ship here is the ship the keys fly
     private Body focus;
@@ -145,6 +151,8 @@ public class SimulationApp extends Application {
         scene.setOnKeyPressed(this::handleKeyPressed);
         scene.setOnKeyReleased(this::handleKeyReleased);
         scene.setOnScroll(this::handleScroll);
+        view.setOnMousePressed(this::handleMousePressed);
+        view.setOnMouseDragged(this::handleMouseDragged);
         stage.focusedProperty().addListener((observable, wasFocused, isFocused) -> heldKeys.clear());
         AnimationTimer timer = new AnimationTimer() {
             @Override
@@ -513,6 +521,29 @@ public class SimulationApp extends Application {
         prediction = TrajectoryPredictor.predict(simulation, ship, duration);
     }
 
+    private void handleMousePressed(MouseEvent event) {
+        dragX = event.getX();
+        dragY = event.getY();
+        if (searchMode == SearchMode.NONE) {
+            canvas.requestFocus();
+        }
+    }
+
+    /**
+     * Dragging orbits the camera round whatever it is focused on: sideways swings
+     * it round, up and down tilts it between looking down from above and looking edge-on.
+     */
+    private void handleMouseDragged(MouseEvent event) {
+        if (event.getButton() != MouseButton.PRIMARY || searchMode != SearchMode.NONE) {
+            return;
+        }
+        double dx = event.getX() - dragX;
+        double dy = event.getY() - dragY;
+        dragX = event.getX();
+        dragY = event.getY();
+        renderer.getCamera().rotateBy(-dx * DRAG_ROTATE_SENSITIVITY, dy * DRAG_ROTATE_SENSITIVITY);
+    }
+
     private void handleScroll(ScrollEvent event) {
         double deltaY = event.getDeltaY();
         if (deltaY != 0) {
@@ -539,6 +570,10 @@ public class SimulationApp extends Application {
                     mode = BurnMode.RADIAL_OUT;
                 } else if (heldKeys.contains(KeyCode.A)) {
                     mode = BurnMode.RADIAL_IN;
+                } else if (heldKeys.contains(KeyCode.Q)) {
+                    mode = BurnMode.NORMAL;
+                } else if (heldKeys.contains(KeyCode.E)) {
+                    mode = BurnMode.ANTI_NORMAL;
                 }
             }
             ship.setBurnMode(mode);
@@ -557,10 +592,13 @@ public class SimulationApp extends Application {
         Spacecraft ship = focusedShip();
         double y = ship != null ? drawShipInfo(gc, ship) : drawBodyInfo(gc, (CelestialBody) focus);
         gc.setFill(Color.WHITE);
-        gc.fillText(String.format("Zoom:      %.3gx   Ships: %d", renderer.getCamera().getZoom(), simulation.getShips().size()), 16, y);
+        Camera camera = renderer.getCamera();
+        gc.fillText(String.format("Zoom:      %.3gx   View: %.0f° up, %.0f° round   Ships: %d", camera.getZoom(),
+                Math.toDegrees(camera.getElevation()), Math.toDegrees(camera.getAzimuth()), simulation.getShips().size()), 16, y);
         gc.fillText("1-5 launch/return S1-S5  / search & focus  N next ship  F next target", 16, y + 22);
-        gc.fillText("Ship focused: W/S/D/A burn  T plan transfer  G autopilot go  |  Space pause  P path  R zoom", 16, y + 44);
-        y += 66;
+        gc.fillText("Ship focused: W/S/D/A/Q/E burn  T plan transfer  G autopilot go  |  Space pause  P path  R zoom", 16, y + 44);
+        gc.fillText("Drag the mouse to turn the view round the focus  V view from above", 16, y + 66);
+        y += 88;
         if (simulation.allShipsCrashed()) {
             gc.setFill(Color.ORANGERED);
             gc.fillText("Every ship has crashed  (press 1-5 to bring one back)", 16, y);
@@ -602,9 +640,10 @@ public class SimulationApp extends Application {
         gc.fillText(String.format("Speed:     %,.1f m/s", speed), 16, 138);
         gc.fillText("Apoapsis:  " + formatApsis(orbit.getApoapsis(), reference), 16, 160);
         gc.fillText("Periapsis: " + formatApsis(orbit.getPeriapsis(), reference), 16, 182);
-        gc.fillText("Burn:      " + ship.getBurnMode(), 16, 204);
-        gc.fillText(String.format("Delta-v:   %,.1f m/s this burn, %,.1f m/s total", ship.getBurnDeltaV(), ship.getTotalDeltaV()), 16, 226);
-        return 248;
+        gc.fillText(String.format("Tilt:      %.2f° from the ecliptic", Math.toDegrees(orbit.getInclination())), 16, 204);
+        gc.fillText("Burn:      " + ship.getBurnMode(), 16, 226);
+        gc.fillText(String.format("Delta-v:   %,.1f m/s this burn, %,.1f m/s total", ship.getBurnDeltaV(), ship.getTotalDeltaV()), 16, 248);
+        return 270;
     }
 
     private double drawBodyInfo(GraphicsContext gc, CelestialBody body) {
@@ -829,6 +868,9 @@ public class SimulationApp extends Application {
                 break;
             case P:
                 showPrediction = !showPrediction;
+                break;
+            case V:
+                renderer.getCamera().resetRotation();
                 break;
             default:
                 break;

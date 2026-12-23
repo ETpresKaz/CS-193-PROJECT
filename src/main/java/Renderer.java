@@ -1,13 +1,18 @@
 import javafx.scene.canvas.Canvas;
 import javafx.scene.canvas.GraphicsContext;
 import javafx.scene.paint.Color;
+import javafx.scene.text.Font;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 /**
  * Renderer class
- * Uses Camera with canvas to draw the sim
+ * Uses Camera with canvas to draw the sim. Bodies are drawn farthest first,
+ * so a nearer one covers what is behind it whichever way the camera looks.
+ * A small x/y/z marker in the corner shows which way the camera is turned.
  * @author Ethan Kazenske
- * @version 1.0
+ * @version 2.0
  * @since 2026-11-27
  */
 public class Renderer {
@@ -25,6 +30,11 @@ public class Renderer {
     private static final Color OTHER_SHIP_TRAIL_COLOR = Color.rgb(120, 200, 255, 0.3);
     private static final Color PREDICTION_COLOR = Color.rgb(255, 170, 60, 0.85);
     private static final Color BODY_TRAIL_COLOR = Color.rgb(200, 200, 200, 0.3);
+    private static final double AXES_LENGTH = 26.0;
+    private static final double AXES_MARGIN = 46.0;
+    private static final Color[] AXIS_COLORS = {Color.rgb(235, 90, 90), Color.rgb(110, 210, 110), Color.rgb(100, 150, 255)};
+    private static final String[] AXIS_NAMES = {"x", "y", "z"};
+    private static final Vector3D[] AXES = {Vector3D.UNIT_X, Vector3D.UNIT_Y, Vector3D.UNIT_Z};
     private final Canvas canvas;
     private final GraphicsContext gc;
     private final Camera camera;
@@ -78,8 +88,10 @@ public class Renderer {
             drawPrediction(prediction);
         }
         // each body's color comes from the world file; without one, the top body is
-        // drawn as a planet and everything orbiting it as a moon
-        for (CelestialBody body : simulation.getCelestialBodies()) {
+        // drawn as a planet and everything orbiting it as a moon. Farthest first, so nearer ones cover them
+        List<CelestialBody> bodies = new ArrayList<>(simulation.getCelestialBodies());
+        bodies.sort(Comparator.comparingDouble(body -> camera.depth(body.getPosition())));
+        for (CelestialBody body : bodies) {
             Color fallback = simulation.getParent(body) == null ? PLANET_COLOR : MOON_COLOR;
             drawBody(body, body.getColor() == null ? fallback : Color.web(body.getColor()));
         }
@@ -91,6 +103,29 @@ public class Renderer {
         if (selectedShip != null && visibleShips.contains(selectedShip)) {
             // selected ship last, so it is on top
             drawShip(simulation, selectedShip, SHIP_COLOR);
+        }
+        drawAxes();
+    }
+
+    /**
+     * The x, y and z directions as the camera sees them, in the bottom right corner.
+     * An axis pointing away from the viewer is drawn faint.
+     */
+    private void drawAxes() {
+        double originX = canvas.getWidth() - AXES_MARGIN;
+        double originY = canvas.getHeight() - AXES_MARGIN;
+        gc.setFont(Font.font("Monospaced", 11));
+        gc.setLineWidth(1.5);
+        for (int i = 0; i < AXES.length; i++) {
+            double[] d = camera.screenDirection(AXES[i]);
+            boolean away = camera.depth(camera.getCenter().add(AXES[i])) < -1e-9;
+            Color color = away ? AXIS_COLORS[i].deriveColor(0, 1, 1, 0.35) : AXIS_COLORS[i];
+            double endX = originX + d[0] * AXES_LENGTH;
+            double endY = originY + d[1] * AXES_LENGTH;
+            gc.setStroke(color);
+            gc.strokeLine(originX, originY, endX, endY);
+            gc.setFill(color);
+            gc.fillText(AXIS_NAMES[i], endX + d[0] * 6 - 3, endY + d[1] * 6 + 4);
         }
     }
 
@@ -137,11 +172,11 @@ public class Renderer {
         double[] ys = new double[n];
         for (int i = 0; i < points.size(); i++) {
             Vector3D world = origin.add(points.get(i));
-            xs[i] = camera.worldToScreenX(world.getX());
-            ys[i] = camera.worldToScreenY(world.getY());
+            xs[i] = camera.worldToScreenX(world);
+            ys[i] = camera.worldToScreenY(world);
         }
-        xs[n - 1] = camera.worldToScreenX(current.getX());
-        ys[n - 1] = camera.worldToScreenY(current.getY());
+        xs[n - 1] = camera.worldToScreenX(current);
+        ys[n - 1] = camera.worldToScreenY(current);
         gc.setStroke(color);
         gc.setLineWidth(1.0);
         gc.strokePolyline(xs, ys, n);
@@ -157,8 +192,8 @@ public class Renderer {
         double[] ys = new double[points.size()];
         for (int i = 0; i < points.size(); i++) {
             Vector3D world = origin.add(points.get(i));
-            xs[i] = camera.worldToScreenX(world.getX());
-            ys[i] = camera.worldToScreenY(world.getY());
+            xs[i] = camera.worldToScreenX(world);
+            ys[i] = camera.worldToScreenY(world);
         }
         gc.setStroke(PREDICTION_COLOR);
         gc.setLineWidth(1.0);
@@ -168,16 +203,16 @@ public class Renderer {
     }
 
     private void drawBody(CelestialBody body, Color color) {
-        double centerX = camera.worldToScreenX(body.getPosition().getX());
-        double centerY = camera.worldToScreenY(body.getPosition().getY());
+        double centerX = camera.worldToScreenX(body.getPosition());
+        double centerY = camera.worldToScreenY(body.getPosition());
         double radius = Math.max(MIN_BODY_PIXELS, body.getRadius() * camera.getScale());
         gc.setFill(color);
         gc.fillOval(centerX - radius, centerY - radius, radius * 2, radius * 2);
     }
 
     private void drawWreck(Spacecraft ship) {
-        double x = camera.worldToScreenX(ship.getPosition().getX());
-        double y = camera.worldToScreenY(ship.getPosition().getY());
+        double x = camera.worldToScreenX(ship.getPosition());
+        double y = camera.worldToScreenY(ship.getPosition());
         double half = SHIP_SIZE * 0.5;
         gc.setStroke(WRECK_COLOR);
         gc.setLineWidth(2.0);
@@ -186,11 +221,11 @@ public class Renderer {
     }
 
     private void drawSpacecraft(Spacecraft ship, Color color) {
-        double centerX = camera.worldToScreenX(ship.getPosition().getX());
-        double centerY = camera.worldToScreenY(ship.getPosition().getY());
-        // y is flipped on screen
-        Vector3D direction = ship.getHeading();
-        double heading = Math.atan2(-direction.getY(), direction.getX());
+        double centerX = camera.worldToScreenX(ship.getPosition());
+        double centerY = camera.worldToScreenY(ship.getPosition());
+        // the nose points along the heading as the camera sees it (screen y runs down)
+        double[] direction = camera.screenDirection(ship.getHeading());
+        double heading = Math.atan2(direction[1], direction[0]);
         double[][] local = {
                 { SHIP_SIZE, 0 },
                 { -SHIP_SIZE * 0.6, -SHIP_SIZE * 0.5 },

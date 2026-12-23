@@ -18,9 +18,11 @@ import java.util.Map;
  * solar_system.json). Each body gives its mass, radius and color, and every
  * body except the first gives its parent and its orbit around that parent:
  *
- *   semi-major axis a, eccentricity e, longitude of periapsis w, mean longitude L
+ *   semi-major axis a, eccentricity e, inclination i, longitude of the
+ *   ascending node Om, longitude of periapsis w, mean longitude L
  *
- * The orbit is turned into a position and velocity with Kepler's equation:
+ * all in the J2000 ecliptic frame (xy is the plane of Earth's orbit). The
+ * orbit is turned into a position and velocity with Kepler's equation:
  *
  *   mean anomaly       M = L - w
  *   eccentric anomaly  M = E - e sin E             (solved with Newton's method)
@@ -28,12 +30,19 @@ import java.util.Map;
  *   distance           r = a (1 - e cos E)
  *   speed components   sqrt(mu / p) (-sin nu, e + cos nu),  p = a (1 - e^2),  mu = G (M + m)
  *
- * then rotated by w. An orbit describes the barycenter of the body and its
+ * which lie in the orbit's own plane, with periapsis along x. They are then
+ * turned into the ecliptic frame by three rotations:
+ *
+ *   R_z(Om) R_x(i) R_z(om),   argument of periapsis om = w - Om
+ *
+ * turn periapsis round from the node, tilt the plane up about the node line,
+ * then swing the node line round to its longitude. With i = 0 this is a
+ * single turn by w in the xy plane. An orbit describes the barycenter of the body and its
  * own moons (the Earth-Moon barycenter for Earth), so each body is offset
  * from that point by its moons' pull. The first body is placed so the whole
  * system's barycenter is at the origin with zero total momentum.
  * @author Ethan Kazenske
- * @version 1.0
+ * @version 2.0
  * @since 2026-12-15
  */
 
@@ -63,6 +72,8 @@ public final class World {
     private static final class OrbitData {
         private Double semiMajorAxisMeters;
         private Double eccentricity;
+        private double inclinationDegrees;
+        private double longitudeOfAscendingNodeDegrees;
         private double longitudeOfPeriapsisDegrees;
         private double meanLongitudeDegrees;
         private boolean retrograde;
@@ -150,7 +161,7 @@ public final class World {
 
         // walk down the tree: place each body, then its children around it
         Map<String, State> absolute = new HashMap<>();
-        absolute.put(bodies.get(0).name, new State(new Vector3D(0, 0), new Vector3D(0, 0)));
+        absolute.put(bodies.get(0).name, new State(Vector3D.ZERO, Vector3D.ZERO));
         Map<String, CelestialBody> built = new HashMap<>();
         List<CelestialBody> result = new ArrayList<>();
         for (BodyData body : bodies) {
@@ -211,6 +222,12 @@ public final class World {
         if (orbit.eccentricity == null || orbit.eccentricity < 0 || orbit.eccentricity >= 1) {
             throw new IllegalArgumentException(name + " needs an eccentricity from 0 up to (not including) 1");
         }
+        if (orbit.inclinationDegrees < 0 || orbit.inclinationDegrees > 180) {
+            throw new IllegalArgumentException(name + " needs an inclinationDegrees from 0 to 180");
+        }
+        if (orbit.retrograde && orbit.inclinationDegrees != 0) {
+            throw new IllegalArgumentException(name + " is tilted and retrograde: give an inclination over 90 degrees instead");
+        }
     }
 
     /**
@@ -220,6 +237,9 @@ public final class World {
         double a = orbit.semiMajorAxisMeters;
         double e = orbit.eccentricity;
         double periapsis = Math.toRadians(orbit.longitudeOfPeriapsisDegrees);
+        double node = Math.toRadians(orbit.longitudeOfAscendingNodeDegrees);
+        double inclination = Math.toRadians(orbit.inclinationDegrees);
+        double argumentOfPeriapsis = periapsis - node;
         double meanAnomaly = Math.toRadians(orbit.meanLongitudeDegrees) - periapsis;
         double eccentricAnomaly = solveKepler(meanAnomaly, e);
         double trueAnomaly = 2 * Math.atan2(Math.sqrt(1 + e) * Math.sin(eccentricAnomaly / 2),
@@ -227,15 +247,24 @@ public final class World {
         double r = a * (1 - e * Math.cos(eccentricAnomaly));
         double p = a * (1 - e * e);
         double speedScale = Math.sqrt(mu / p);
-        Vector3D position = new Vector3D(r * Math.cos(trueAnomaly), r * Math.sin(trueAnomaly)).rotateAboutZ(periapsis);
-        Vector3D velocity = new Vector3D(-speedScale * Math.sin(trueAnomaly),
-                speedScale * (e + Math.cos(trueAnomaly))).rotateAboutZ(periapsis);
+        // in the orbit's own plane, periapsis along x
+        Vector3D position = new Vector3D(r * Math.cos(trueAnomaly), r * Math.sin(trueAnomaly));
+        Vector3D velocity = new Vector3D(-speedScale * Math.sin(trueAnomaly), speedScale * (e + Math.cos(trueAnomaly)));
+        position = toEcliptic(position, argumentOfPeriapsis, inclination, node);
+        velocity = toEcliptic(velocity, argumentOfPeriapsis, inclination, node);
         if (orbit.retrograde) {
             // mirror across the x axis: same shape, angles run clockwise
             position = new Vector3D(position.getX(), -position.getY());
             velocity = new Vector3D(velocity.getX(), -velocity.getY());
         }
         return new State(position, velocity);
+    }
+
+    /**
+     * R_z(node) R_x(inclination) R_z(argumentOfPeriapsis): from the orbit's own plane to the ecliptic.
+     */
+    static Vector3D toEcliptic(Vector3D v, double argumentOfPeriapsis, double inclination, double node) {
+        return v.rotateAboutZ(argumentOfPeriapsis).rotateAbout(Vector3D.UNIT_X, inclination).rotateAboutZ(node);
     }
 
     /**

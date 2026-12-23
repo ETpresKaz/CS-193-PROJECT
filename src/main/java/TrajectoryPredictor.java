@@ -36,18 +36,23 @@ public final class TrajectoryPredictor {
         private final double[] closestApproach;
         private final double[] closestApproachTime;
         private final double[] closestApproachSide;
+        private final Vector3D[] closestApproachPosition;
+        private final Vector3D[] closestApproachVelocity;
         private final CelestialBody crashBody;
         private final double crashTime;
 
         private Prediction(CelestialBody referenceBody, List<Vector3D> path, List<CelestialBody> bodies,
                 double[] closestApproach, double[] closestApproachTime, double[] closestApproachSide,
-                CelestialBody crashBody, double crashTime) {
+                Vector3D[] closestApproachPosition, Vector3D[] closestApproachVelocity, CelestialBody crashBody,
+                double crashTime) {
             this.referenceBody = referenceBody;
             this.path = path;
             this.bodies = bodies;
             this.closestApproach = closestApproach;
             this.closestApproachTime = closestApproachTime;
             this.closestApproachSide = closestApproachSide;
+            this.closestApproachPosition = closestApproachPosition;
+            this.closestApproachVelocity = closestApproachVelocity;
             this.crashBody = crashBody;
             this.crashTime = crashTime;
         }
@@ -83,6 +88,20 @@ public final class TrajectoryPredictor {
         public double getSignedClosestDistance(CelestialBody body) {
             int i = indexOf(body);
             return closestApproachSide[i] * (closestApproach[i] + body.getRadius());
+        }
+
+        /**
+         * @return the ship's position relative to the body at its closest approach
+         */
+        public Vector3D getClosestApproachPosition(CelestialBody body) {
+            return closestApproachPosition[indexOf(body)];
+        }
+
+        /**
+         * @return the ship's velocity relative to the body at its closest approach
+         */
+        public Vector3D getClosestApproachVelocity(CelestialBody body) {
+            return closestApproachVelocity[indexOf(body)];
         }
 
         /**
@@ -190,10 +209,14 @@ public final class TrajectoryPredictor {
         double[] closest = new double[n];
         double[] closestTime = new double[n];
         double[] closestSide = new double[n];
+        Vector3D[] closestPosition = new Vector3D[n];
+        Vector3D[] closestVelocity = new Vector3D[n];
         for (int i = 0; i < n; i++) {
             closest[i] = altitudeAbove(ship, copies.get(i));
             closestTime[i] = 0.0;
             closestSide[i] = sideOf(ship, copies.get(i));
+            closestPosition[i] = ship.getPosition().subtract(copies.get(i).getPosition());
+            closestVelocity[i] = ship.getVelocity().subtract(copies.get(i).getVelocity());
         }
         Trail path = new Trail(maxSteps + 1, Trail.DEFAULT_SPACING_FRACTION / 2);
         path.record(ship.getPosition().subtract(reference.getPosition()));
@@ -213,6 +236,8 @@ public final class TrajectoryPredictor {
                     closest[i] = altitude;
                     closestTime[i] = time;
                     closestSide[i] = sideOf(ship, copies.get(i));
+                    closestPosition[i] = ship.getPosition().subtract(copies.get(i).getPosition());
+                    closestVelocity[i] = ship.getVelocity().subtract(copies.get(i).getVelocity());
                 }
                 if (altitude <= 0 && crashed == null) {
                     crashed = originals.get(i);
@@ -224,7 +249,7 @@ public final class TrajectoryPredictor {
             }
         }
         return new Prediction(originals.get(referenceIndex), path.getPoints(), originals, closest, closestTime,
-                closestSide, crashed, crashTime);
+                closestSide, closestPosition, closestVelocity, crashed, crashTime);
     }
 
     /**

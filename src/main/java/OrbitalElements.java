@@ -6,7 +6,8 @@
  *   specific energy   e  = v^2 / 2 - mu / r
  *   semi-major axis   a  = -mu / (2 e)
  *   eccentricity      e  = ((v^2 - mu / r) r - (r . v) v) / mu
- *   angular momentum  h  = r x v
+ *   angular momentum  h  = r x v              (a vector at right angles to the orbit's plane)
+ *   inclination       i  = angle between h and +z (ecliptic north); over 90 degrees runs backwards
  *   periapsis         rp = h^2 / (mu (1 + e))
  *   apoapsis          ra = h^2 / (mu (1 - e))   (only for e < 1)
  *
@@ -31,6 +32,7 @@ public final class OrbitalElements {
     private final double apoapsis;
     private final double period;
     private final double timeToPeriapsis;
+    private final Vector3D normal;
 
     private OrbitalElements(double mu, Vector3D relativePosition, Vector3D relativeVelocity) {
         this.mu = mu;
@@ -42,8 +44,9 @@ public final class OrbitalElements {
                 .subtract(relativeVelocity.scale(relativePosition.dot(relativeVelocity)))
                 .scale(1.0 / mu);
         this.eccentricity = eccentricityVector.magnitude();
-        double angularMomentum = relativePosition.crossZ(relativeVelocity);
-        double hSquaredOverMu = angularMomentum * angularMomentum / mu;
+        Vector3D angularMomentum = relativePosition.cross(relativeVelocity);
+        this.normal = angularMomentum.magnitudeSquared() == 0 ? Vector3D.UNIT_Z : angularMomentum.normalize();
+        double hSquaredOverMu = angularMomentum.magnitudeSquared() / mu;
         this.periapsis = hSquaredOverMu / (1.0 + eccentricity);
         if (specificEnergy < 0) {
             this.semiMajorAxis = -mu / (2.0 * specificEnergy);
@@ -97,6 +100,33 @@ public final class OrbitalElements {
         Vector3D relativeVelocity = body.getVelocity().subtract(central.getVelocity());
         double mu = Constants.GRAVITATIONAL_CONSTANT * central.getMass();
         return new OrbitalElements(mu, relativePosition, relativeVelocity);
+    }
+
+    /**
+     * The unit normal of a body's orbit around another (along r x v), or +z if
+     * it has none (no motion, or moving straight toward or away).
+     */
+    public static Vector3D orbitNormal(Body body, Body central) {
+        if (body == null || central == null) {
+            throw new IllegalArgumentException("Body cannot be null");
+        }
+        Vector3D h = body.getPosition().subtract(central.getPosition())
+                .cross(body.getVelocity().subtract(central.getVelocity()));
+        return h.magnitudeSquared() == 0 ? Vector3D.UNIT_Z : h.normalize();
+    }
+
+    /**
+     * @return unit vector at right angles to the orbit's plane, along r x v
+     */
+    public Vector3D getNormal() {
+        return normal;
+    }
+
+    /**
+     * @return angle between the orbit's plane and the ecliptic, in radians: 0 to pi, over pi/2 runs backwards
+     */
+    public double getInclination() {
+        return normal.angle(Vector3D.UNIT_Z);
     }
 
     /**

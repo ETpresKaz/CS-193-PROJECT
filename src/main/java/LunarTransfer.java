@@ -14,7 +14,9 @@
  * The transfer's apoapsis is aimed b inside the moon's orbit (on the planet side)
  * rather than at the moon's center, so the ship swings past the moon at the
  * chosen periapsis and ends up orbiting it in the same direction as the planet.
- * Angles are measured in the ship's direction of travel.
+ * Angles are measured in the plane of the ship's orbit, in its direction of
+ * travel; a moon whose orbit is tilted from it is measured where it sits when
+ * laid flat onto that plane, and the course corrections take care of the tilt.
  * @author Ethan Kazenske
  * @version 1.0
  * @since 2026-12-10
@@ -42,14 +44,11 @@ public final class LunarTransfer {
         double moonMu = Constants.GRAVITATIONAL_CONSTANT * moon.getMass();
         double moonDistance = moonR.magnitude();
 
-        // +1 if the ship goes counterclockwise, -1 if clockwise
-        double direction = Math.signum(shipR.crossZ(shipV));
-        if (direction == 0) {
-            direction = 1;
-        }
-        double shipRate = Math.abs(shipR.crossZ(shipV)) / shipR.magnitudeSquared();
+        // angles are measured round the normal of the ship's orbit, so the ship always goes the positive way
+        Vector3D normal = OrbitalElements.orbitNormal(ship, planet);
+        double shipRate = shipR.cross(shipV).magnitude() / shipR.magnitudeSquared();
         // the moon's rate in the ship's direction (negative if it orbits the other way)
-        double moonRate = direction * moonR.crossZ(moonV) / moonR.magnitudeSquared();
+        double moonRate = moonR.cross(moonV).dot(normal) / moonR.magnitudeSquared();
 
         this.captureRadius = moon.getRadius() + captureAltitude;
         // v_inf depends on the target radius and the aim offset depends on v_inf: two passes settle it
@@ -69,7 +68,7 @@ public final class LunarTransfer {
         this.departureDeltaV = transfer.departureDeltaVFrom(shipV.magnitude());
         this.captureDeltaV = Math.sqrt(vInf * vInf + 2.0 * moonMu / captureRadius) - Math.sqrt(moonMu / captureRadius);
 
-        this.currentPhase = normalize(direction * Math.atan2(shipR.crossZ(moonR), shipR.dot(moonR)));
+        this.currentPhase = normalize(Math.atan2(shipR.cross(moonR).dot(normal), shipR.dot(moonR)));
         this.requiredPhase = normalize(Math.PI - moonRate * transfer.getTransferTime());
         double closingRate = shipRate - moonRate;
         if (closingRate <= 0) {
